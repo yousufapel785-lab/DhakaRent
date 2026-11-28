@@ -96,9 +96,7 @@ namespace DhakaRent.Web.UI.Controllers
                             ?? string.Empty,
 
                         CanViewPropertyDetails =
-                            property != null &&
-                            property.ListingStatus ==
-                                ListingStatus.Approved
+                            property?.IsPubliclyAvailable == true
                     };
                 })
                 .ToList();

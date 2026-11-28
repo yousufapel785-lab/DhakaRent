@@ -714,7 +714,9 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.HasIndex("OwnerId");
 
-                    b.HasIndex("UnitId");
+                    b.HasIndex("UnitId")
+                        .IsUnique()
+                        .HasFilter("[UnitId] IS NOT NULL AND [ListingStatus] <> 5 AND [ListingStatus] <> 6");
 
                     b.HasIndex("ListingStatus", "Area");
 
@@ -1110,6 +1112,7 @@ namespace DhakaRent.DataAccess.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<int>("Status")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<string>("TenantId")

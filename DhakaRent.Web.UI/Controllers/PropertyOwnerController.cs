@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using DhakaRent.Entities.Enums;
 using DhakaRent.Web.UI.Services;
-using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
 
 namespace DhakaRent.Web.UI.Controllers
 {
@@ -79,7 +79,7 @@ namespace DhakaRent.Web.UI.Controllers
         [HttpGet]
         public async Task<IActionResult> CreateProperty()
         {
-            ViewData["Units"] = await _assets.OwnerUnitsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            ViewData["Units"] = await _assets.ListingUnitsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             return View(new PropertyCreateViewModel());
         }
 
@@ -89,12 +89,12 @@ namespace DhakaRent.Web.UI.Controllers
         public async Task<IActionResult> CreateProperty(
             PropertyCreateViewModel model)
         {
-            var units = await _assets.OwnerUnitsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var units = await _assets.ListingUnitsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             ViewData["Units"] = units;
             if (!model.UnitId.HasValue)
                 ModelState.AddModelError(nameof(model.UnitId), "Choose an inventory unit. Add a building, floor and unit first if needed.");
             if (model.UnitId.HasValue && units.All(u => u.Value != model.UnitId.ToString()))
-                ModelState.AddModelError(nameof(model.UnitId), "Choose an available unit in your portfolio.");
+                ModelState.AddModelError(nameof(model.UnitId), "Choose a vacant unit without an existing listing. You can edit an existing listing in My listings.");
             if (!ModelState.IsValid)
             {
                 return View(model);
@@ -129,7 +129,12 @@ namespace DhakaRent.Web.UI.Controllers
 
             try { property.Media = await ListingAssets.ReadAsync(model.Uploads, 0); }
             catch (InvalidDataException e) { ModelState.AddModelError("", e.Message); return View(model); }
-            await _propertyFacade.CreatePropertyAsync(property);
+            try { await _propertyFacade.CreatePropertyAsync(property); }
+            catch (DbUpdateException) when (model.UnitId.HasValue)
+            {
+                if (!await UnitBecameUnavailable(ownerId, model.UnitId.Value)) throw;
+                return View(model);
+            }
 
             TempData["SuccessMessage"] =
                 "Your property has been submitted for admin approval.";
@@ -192,7 +197,7 @@ namespace DhakaRent.Web.UI.Controllers
                 AvailableFrom = property.AvailableFrom
             };
 
-            ViewData["Units"] = await _assets.OwnerUnitsAsync(ownerId, property.UnitId);
+            ViewData["Units"] = await _assets.ListingUnitsAsync(ownerId, property.UnitId);
             ViewData["ExistingMedia"] = property.Media;
             // Step 7: Send existing data to Edit View
             return View(model);
@@ -207,13 +212,14 @@ namespace DhakaRent.Web.UI.Controllers
             var existing = await _propertyFacade.GetPropertyByIdAsync(model.Id);
             if (existing == null || existing.OwnerId != User.FindFirstValue(ClaimTypes.NameIdentifier))
                 return NotFound();
-            ViewData["ExistingMedia"] = existing.Media;
-            var units = await _assets.OwnerUnitsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, existing.UnitId);
+            ViewData["ExistingMedia"] = existing.Media.ToList();
+            var existingUnit = existing.UnitId;
+            var units = await _assets.ListingUnitsAsync(existing.OwnerId, existingUnit);
             ViewData["Units"] = units;
             if (existing.UnitId.HasValue && !model.UnitId.HasValue)
                 ModelState.AddModelError(nameof(model.UnitId), "Choose an inventory unit.");
             if (model.UnitId.HasValue && units.All(u => u.Value != model.UnitId.ToString()))
-                ModelState.AddModelError(nameof(model.UnitId), "Choose an available unit in your portfolio.");
+                ModelState.AddModelError(nameof(model.UnitId), "Choose a vacant unit without an existing listing. You can edit an existing listing in My listings.");
             if (!ModelState.IsValid)
             {
                 return View(model);
@@ -250,11 +256,16 @@ namespace DhakaRent.Web.UI.Controllers
             catch (InvalidDataException e) { ModelState.AddModelError("", e.Message); return View(model); }
 
             // Step 4: Call secure Facade method
-            var result = await _propertyFacade
-                .UpdateOwnerPropertyAsync(
-                    model.Id,
-                    ownerId,
-                    updatedData, model.RemoveMedia);
+            bool result;
+            try
+            {
+                result = await _propertyFacade.UpdateOwnerPropertyAsync(model.Id, ownerId, updatedData, model.RemoveMedia);
+            }
+            catch (DbUpdateException) when (model.UnitId.HasValue && model.UnitId != existingUnit)
+            {
+                if (!await UnitBecameUnavailable(ownerId, model.UnitId.Value, existingUnit)) throw;
+                return View(model);
+            }
 
             // Step 5: Handle unsuccessful update
             if (!result)
@@ -271,6 +282,16 @@ namespace DhakaRent.Web.UI.Controllers
             return RedirectToAction(nameof(Dashboard));
         }
 
+
+        // A second request may claim the unit after this form was validated.
+        private async Task<bool> UnitBecameUnavailable(string ownerId, int unitId, int? currentUnit = null)
+        {
+            var choices = await _assets.ListingUnitsAsync(ownerId, currentUnit);
+            if (choices.Any(u => u.Value == unitId.ToString())) return false;
+            ViewData["Units"] = choices;
+            ModelState.AddModelError("UnitId", "This unit is no longer available for a new listing. Review My listings or select another unit.");
+            return true;
+        }
 
         [HttpPost]
         [ValidateAntiForgeryToken]

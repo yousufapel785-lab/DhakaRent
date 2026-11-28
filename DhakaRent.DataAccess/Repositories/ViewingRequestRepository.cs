@@ -73,6 +73,7 @@ namespace DhakaRent.DataAccess.Repositories
             // AsNoTracking improves read-only performance.
             var properties = await _context.Properties
                 .AsNoTracking()
+                .Include(p => p.Unit!).ThenInclude(u => u.Floor.Building)
                 .Where(p => ids.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id);
 

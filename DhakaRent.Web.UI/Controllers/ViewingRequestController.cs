@@ -22,13 +22,17 @@ namespace DhakaRent.Web.UI.Controllers
 
         // GET: /ViewingRequest/Create?propertyId=10
         [HttpGet]
-        public IActionResult Create(int propertyId)
+        public async Task<IActionResult> Create(int propertyId, [FromServices] IPropertyRepository properties)
         {
             if (propertyId <= 0)
             {
                 return BadRequest(
                     "A valid property ID is required.");
             }
+
+            var property = await properties.GetByIdAsync(propertyId);
+            if (property?.IsPubliclyAvailable != true || property.OwnerId == User.FindFirstValue(ClaimTypes.NameIdentifier))
+                return NotFound();
 
             var model = new ViewingRequestFormViewModel
             {
@@ -187,9 +191,7 @@ namespace DhakaRent.Web.UI.Controllers
                         ?? string.Empty,
 
                     CanViewPropertyDetails =
-                        property != null &&
-                        property.ListingStatus ==
-                            DhakaRent.Entities.Enums.ListingStatus.Approved
+                        property?.IsPubliclyAvailable == true
                 };
 
             }).ToList();

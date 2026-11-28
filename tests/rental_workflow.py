@@ -111,6 +111,10 @@ with sync_playwright() as pw:
             assert page.get_by_text(
                 "Garden apartment", exact=True
             ).is_visible(), page.locator("main").inner_text()
+            visit("/PropertyOwner/CreateProperty")
+            assert page.locator('#UnitId option[value="1"]').count() == 0
+            assert "No vacant units" in page.locator("main").inner_text()
+            assert page.get_by_role("button", name="Submit Property").is_disabled()
         page.get_by_role("button", name="Log out").click()
     assert guest.get("/listing-media/1").status == 404
     assert guest.get("/Properties/Details/1").status == 404
@@ -154,7 +158,10 @@ with sync_playwright() as pw:
     assert "/Account/Login" in guest.get("/RentEstimate").url
     login(owner)
     assert page.request.get("/RentEstimate").status == 403
+    visit("/PropertyOwner/CreateProperty")
+    assert page.locator('#UnitId option[value="1"]').count() == 0
     visit("/PropertyOwner/EditProperty/1")
+    assert page.locator("#UnitId").input_value() == "1"
     page.locator('[name=RemoveMedia][value="3"]').check()
     page.locator("main button[type=submit]").click()
     assert guest.get(image_url).status == 404, (
@@ -234,6 +241,45 @@ with sync_playwright() as pw:
     visit("/ViewingRequest")
     assert owner in page.locator(".contact-person").inner_text()
     login(owner)
+    # A second vacant unit on the same floor can have its own listing.
+    visit("/RentalUnit/Create?floorId=1")
+    for name, value in dict(UnitNumber="102", SizeInSqFt="700", StandardMonthlyRent="18000", Bedrooms="2", Bathrooms="1").items():
+        page.locator("#" + name).fill(value)
+    page.locator("main button[type=submit]").click()
+    visit("/PropertyOwner/CreateProperty")
+    assert page.locator('#UnitId option[value="2"]').count() == 1
+    assert page.locator('#UnitId option[value="1"]').count() == 0
+    for name, value in dict(Title="Second unit", Area="Mirpur", Address="42 Garden Road",
+                            Description="Apartment on the same floor.", SizeInSqFt="700",
+                            MonthlyRent="18000", Bedrooms="2", Bathrooms="1").items():
+        page.locator("#" + name).fill(value)
+    page.locator("#PropertyType").select_option("1")
+    page.locator("#UnitId").select_option("2")
+    # Submit the same valid form concurrently, as from two browser tabs.
+    responses = page.locator('form[action*="CreateProperty"]').evaluate("""async form =>
+        Promise.all([1, 2].map(async () => {
+            const response = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+            return [response.status, response.redirected, await response.text()];
+        }))""")
+    assert sorted((status, redirected) for status, redirected, _ in responses) == [(200, False), (200, True)]
+    assert "listing" in next(html for _, redirected, html in responses if not redirected).lower()
+    visit("/PropertyOwner/Dashboard")
+    second = page.locator("tr").filter(has_text="Second unit")
+    assert second.count() == 1
+    second.get_by_role("link", name="Edit").click()
+    assert page.locator("#UnitId").input_value() == "2"
+    blocked_edit = page.locator('form[action*="EditProperty"]').evaluate("""async form => {
+        const data = new FormData(form);
+        data.set('UnitId', '1');
+        return (await fetch(form.action, {method: 'POST', body: data})).text();
+    }""")
+    assert "Choose a vacant unit without an existing listing" in blocked_edit
+    visit("/PropertyOwner/Dashboard")
+    page.once("dialog", lambda dialog: dialog.accept())
+    second.get_by_role("button", name="Deactivate").click()
+    visit("/PropertyOwner/CreateProperty")
+    assert page.locator('#UnitId option[value="2"]').count() == 1
+    assert page.locator('#UnitId option[value="1"]').count() == 0
     visit("/OwnerInquiry")
     assert tenant in page.locator(".contact-person").inner_text()
     page.locator("[name=replyContent]").fill("Private owner reply")
@@ -284,6 +330,14 @@ with sync_playwright() as pw:
     )
     assert guest.get("/Properties/Details/1").status == 404
     assert guest.get(image_url).status == 404
+    visit("/OwnerViewingRequest")
+    assert not page.locator('form[action*="/Accept"]').count()
+    blocked_viewing = page.request.post("/OwnerViewingRequest/Accept", form={
+        "__RequestVerificationToken": page.locator('input[name=__RequestVerificationToken]').first.input_value(),
+        "requestId": "1",
+    })
+    assert "no longer available for viewings" in blocked_viewing.text()
+    visit("/RentalDesk")
     page.get_by_text("Agreement, renewal and deposit").click()
     fill_form(
         "Terms",
@@ -327,6 +381,10 @@ with sync_playwright() as pw:
     assert "11,500.00" in page.locator("main").inner_text()
     assert "10000.00,11500.00" in page.request.get("/RentalDesk/Export").text()
     login(tenant)
+    assert page.request.get("/ViewingRequest/Create?propertyId=1").status == 404
+    for history in ["/ViewingRequest", "/PropertyInquiry"]:
+        visit(history)
+        assert page.locator('main a[href="/Properties/Details/1"]').count() == 0
     visit("/RentalDesk")
     assert "11,500.00" in page.locator("main").inner_text()
     assert "10,000.00" in page.request.get("/RentalDesk/Receipt/1").text()

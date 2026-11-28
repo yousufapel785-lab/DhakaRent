@@ -74,6 +74,7 @@ namespace DhakaRent.DataAccess.Context
             builder.Entity<PrivateDocument>().HasIndex(d=>d.ExpiresUtc);
             builder.Entity<BuildingStaffAssignment>().HasIndex(a => new { a.BuildingId, a.StaffUserId }).IsUnique();
             builder.Entity<BuildingStaffAssignment>().HasOne<ApplicationUser>().WithMany().HasForeignKey(a => a.StaffUserId).OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<ViewingRequest>().Property(v => v.Status).IsConcurrencyToken();
             builder.Entity<PropertyReport>().Property(r => r.Status).IsConcurrencyToken();
             builder.Entity<Property>().Property(p => p.ListingStatus).IsConcurrencyToken();
             builder.Entity<Property>().Property(p => p.UpdatedAt).IsConcurrencyToken();
@@ -87,6 +88,9 @@ namespace DhakaRent.DataAccess.Context
             builder.Entity<RentalUnit>().Property(u => u.OccupancyStatus).IsConcurrencyToken();
             builder.Entity<Property>().Property(p => p.Latitude).HasPrecision(9, 6);
             builder.Entity<Property>().Property(p => p.Longitude).HasPrecision(9, 6);
+            // Inactive and rented listings retain their history and release their inventory unit.
+            builder.Entity<Property>().HasIndex(p => p.UnitId).IsUnique()
+                .HasFilter("[UnitId] IS NOT NULL AND [ListingStatus] <> 5 AND [ListingStatus] <> 6");
             builder.Entity<Property>().HasOne(p => p.Unit).WithMany().HasForeignKey(p => p.UnitId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<ListingMedia>().HasOne(m => m.Content).WithOne()
                 .HasForeignKey<ListingMediaContent>(c => c.ListingMediaId);
