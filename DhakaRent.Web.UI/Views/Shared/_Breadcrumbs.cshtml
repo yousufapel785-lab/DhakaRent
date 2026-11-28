@@ -45,6 +45,11 @@
         else if (User.IsInRole("PropertyOwner")) { Parent("My listings", "PropertyOwner", "Dashboard"); }
         else if (User.IsInRole("Tenant")) { Parent("My dashboard", "Tenant", "Dashboard"); }
     }
+    if (controller == "RentEstimate")
+    {
+        if (Model is RentEstimatePage { Listing: { } listing }) { Parent("Property details", "Properties", "Details", new { id = listing.Id }); }
+        else { Parent("My dashboard", "Tenant", "Dashboard"); }
+    }
     var title = home ? "Home" : ViewData["Title"]?.ToString() ?? action;
 }
 <div class="page-trail">

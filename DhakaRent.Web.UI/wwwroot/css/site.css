@@ -236,3 +236,7 @@ body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .contact-person { display: grid; gap: .1rem; margin-block: .4rem; overflow-wrap: anywhere; }
 .contact-person span { font-size: .88rem; color: var(--muted); }
 .contact-person .contact-role { font-weight: 600; }
+.estimate-page { max-width: 48rem; margin: 1.5rem auto; }
+.estimate-answer { padding: 1.25rem; background: #edf6f0; border: 1px solid var(--line); border-radius: .9rem; }
+.estimate-price { color: #145b49; font-size: 2rem; font-weight: 750; }
+.estimate-price small { font-size: 1rem; font-weight: 500; }
