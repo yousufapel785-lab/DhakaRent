@@ -11,6 +11,18 @@ The archive supplied a proposed design and a sample building CRUD implementation
 
 The map uses Leaflet and OpenStreetMap tiles. Numeric coordinates remain available when tiles cannot load. Listing files are served from SQL Server through visibility-checked requests. Lease agreements and tenant profile documents have a separate private upload and access policy.
 
+### Listing the same inventory unit
+
+A vacant unit can have one current listing. Pending, approved, rejected and suspended listings reserve the unit. An owner can edit a pending, approved or rejected listing from **My listings**. Deactivating it releases the unit for a new listing when the unit is vacant and its building is active. A vacant listed unit is still eligible for **Start a lease**. The inventory ID distinguishes units even when two floors or buildings use the same door number.
+
+Apply the `OneCurrentListingPerUnit` migration to the existing database. In Visual Studio's Package Manager Console, run:
+
+```powershell
+Update-Database -Project DhakaRent.DataAccess -StartupProject DhakaRent.Web.UI
+```
+
+For pre-existing duplicates the migration keeps a suspended listing first to respect a moderation hold, otherwise an approved listing, then a pending listing, then a rejected one. Ties keep the smallest listing ID. It marks the others inactive, retains their linked messages, requests and media, and records their previous status in AuditEvents. Unlinked legacy listings keep their existing status. Rolling back the index does not republish archived duplicates.
+
 ## Reference requirements
 
 | Package requirements | Available workflow | Deployment or scope detail |

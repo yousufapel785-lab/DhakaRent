@@ -7,6 +7,10 @@
     <label asp-for="UnitId" class="form-label">Inventory unit</label>
     <select asp-for="UnitId" asp-items="@(ViewData["Units"] as IEnumerable<SelectListItem>)" class="form-select mb-2"><option value="">Select a unit</option></select>
     <span asp-validation-for="UnitId" class="text-danger"></span>
+    @if (ViewData["Units"] is ICollection<SelectListItem> { Count: 0 })
+    {
+        <p>No vacant units are available for a new listing. <a asp-controller="PropertyOwner" asp-action="Dashboard">Review your existing listings</a> or add a unit in your inventory.</p>
+    }
     <a asp-controller="Building" asp-action="Index">Manage buildings and units</a>
     <p>Click the map to place the apartment, or enter both coordinates.</p>
     <div class="listing-map" data-map-picker aria-label="Choose listing location"></div>

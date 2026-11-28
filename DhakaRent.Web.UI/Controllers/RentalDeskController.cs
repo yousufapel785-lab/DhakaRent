@@ -23,7 +23,7 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
         var owner = User.IsInRole("PropertyOwner");
         ViewData["Notices"] = await db.Set<DhakaRent.Entities.Models.RentalNotice>().AsNoTracking()
             .Where(n => n.UserId == Actor).OrderByDescending(n => n.Id).Take(20).Select(n => n.Message).ToListAsync();
-        if (owner) ViewData["Units"] = await inventory.OwnerUnitsAsync(Actor);
+        if (owner) ViewData["Units"] = await inventory.VacantUnitsAsync(Actor);
         return View(await operations.GetLeasesAsync(Actor, owner));
     }
 

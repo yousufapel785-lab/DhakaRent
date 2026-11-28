@@ -158,6 +158,7 @@ namespace DhakaRent.DataAccess.Repositories
             // Step D: Retrieve properties in a single query.
             var properties = await _context.Properties
                 .AsNoTracking()
+                .Include(p => p.Unit!).ThenInclude(u => u.Floor.Building)
                 .Where(p => ids.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id);
 

@@ -206,14 +206,14 @@
             };
 
             // Owner action permissions.
-            bool canAccept =
+            bool canAccept = propertyItem?.CanViewPropertyDetails == true &&
                 request.Status == ViewingRequestStatus.Pending &&
                 request.RequestedDateTime > DateTime.UtcNow;
 
             bool canReject =
                 request.Status == ViewingRequestStatus.Pending;
 
-            bool canProposeReschedule =
+            bool canProposeReschedule = propertyItem?.CanViewPropertyDetails == true &&
                 request.Status == ViewingRequestStatus.Pending;
 
             // Use proposed time if tenant accepted it.

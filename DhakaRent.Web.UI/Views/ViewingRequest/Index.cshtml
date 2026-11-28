@@ -222,7 +222,7 @@
                                         ViewingRequestStatus.RescheduleRequested;
 
                                 // Accept owner-proposed time rules.
-                                bool canAcceptProposedTime =
+                                bool canAcceptProposedTime = propertyItem?.CanViewPropertyDetails == true &&
                                     request.Status ==
                                         ViewingRequestStatus.RescheduleRequested &&
                                     request.ProposedDateTime.HasValue &&

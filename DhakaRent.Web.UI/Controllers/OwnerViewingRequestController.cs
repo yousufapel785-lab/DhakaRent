@@ -74,9 +74,7 @@ namespace DhakaRent.Web.UI.Controllers
                         ?? string.Empty,
 
                     CanViewPropertyDetails =
-                        property != null &&
-                        property.ListingStatus ==
-                            DhakaRent.Entities.Enums.ListingStatus.Approved
+                        property?.IsPubliclyAvailable == true
                 };
 
             }).ToList();

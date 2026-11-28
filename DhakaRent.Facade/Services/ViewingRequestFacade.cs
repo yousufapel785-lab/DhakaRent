@@ -241,6 +241,8 @@ namespace DhakaRent.Facade.Services
                     "The requested viewing time has already passed.");
             }
 
+            await EnsureAvailableForScheduling(request.PropertyId);
+
             // Step G: Accept the requested viewing time.
             request.Status = ViewingRequestStatus.Accepted;
 
@@ -410,6 +412,8 @@ namespace DhakaRent.Facade.Services
                     "from the original requested time.");
             }
 
+            await EnsureAvailableForScheduling(request.PropertyId);
+
             // Step I: Save the owner's proposed time.
             request.ProposedDateTime = proposedDateTimeUtc;
 
@@ -487,6 +491,8 @@ namespace DhakaRent.Facade.Services
                 throw new InvalidOperationException(
                     "The proposed viewing time has already passed.");
             }
+
+            await EnsureAvailableForScheduling(request.PropertyId);
 
             // Step G: Accept the proposed time.
             request.Status = ViewingRequestStatus.Accepted;
@@ -632,6 +638,13 @@ namespace DhakaRent.Facade.Services
                 .SaveChangesAsync();
         }
 
+
+        private async Task EnsureAvailableForScheduling(int propertyId)
+        {
+            var property = await _propertyRepository.GetByIdAsync(propertyId);
+            if (property?.IsPubliclyAvailable != true)
+                throw new InvalidOperationException("This listing is no longer available for viewings.");
+        }
 
         // Shared helper: validate user ID
         private static void ValidateUserId(string userId)

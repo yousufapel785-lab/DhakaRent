@@ -8,9 +8,18 @@ namespace DhakaRent.Web.UI.Services;
 
 public class ListingAssets(ApplicationDbContext db)
 {
-    public Task<List<SelectListItem>> OwnerUnitsAsync(string ownerId, int? currentUnit = null) =>
-        db.RentalUnits.Where(u => u.Floor.Building.OwnerId == ownerId && (u.Id == currentUnit || !u.Floor.Building.IsArchived &&
-                u.OccupancyStatus == UnitOccupancyStatus.Vacant))
+    public Task<List<SelectListItem>> VacantUnitsAsync(string ownerId) =>
+        UnitChoices(db.RentalUnits.Where(u => u.Floor.Building.OwnerId == ownerId &&
+            !u.Floor.Building.IsArchived && u.OccupancyStatus == UnitOccupancyStatus.Vacant));
+
+    public Task<List<SelectListItem>> ListingUnitsAsync(string ownerId, int? currentUnit = null) =>
+        UnitChoices(db.RentalUnits.Where(u => u.Floor.Building.OwnerId == ownerId &&
+            (u.Id == currentUnit || (!u.Floor.Building.IsArchived && u.OccupancyStatus == UnitOccupancyStatus.Vacant &&
+                !db.Properties.Any(p => p.UnitId == u.Id && p.ListingStatus != ListingStatus.Inactive &&
+                    p.ListingStatus != ListingStatus.Rented)))));
+
+    private static Task<List<SelectListItem>> UnitChoices(IQueryable<RentalUnit> units) =>
+        units
             .OrderBy(u => u.Floor.Building.Name).ThenBy(u => u.Floor.FloorNumber).ThenBy(u => u.UnitNumber)
             .Select(u => new SelectListItem(u.Floor.Building.Name + " / Floor " + u.Floor.FloorNumber + " / " + u.UnitNumber, u.Id.ToString()))
             .ToListAsync();
