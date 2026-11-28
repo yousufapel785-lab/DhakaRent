@@ -1,0 +1,71 @@
+@model DhakaRent.Web.UI.ViewModels.RentEstimatePage
+@using System.Globalization
+@{
+    ViewData["Title"] = "AI rent estimate";
+    var bounds = Model.Info.Bounds;
+    var metric = Model.Info.Metrics[Model.Info.Model];
+}
+<section class="estimate-page">
+    <h1>AI rent estimate</h1>
+    @if (Model.Listing != null)
+    {
+        <p>Compare the monthly asking rent for <a asp-controller="Properties" asp-action="Details" asp-route-id="@Model.Listing.Id">@Model.Listing.Title</a> with an estimate from Dhaka rental data.</p>
+    }
+    else
+    {
+        <p>What would a home like this rent for in Dhaka? Enter its neighborhood, size and rooms.</p>
+    }
+    @if (Model.Estimate is decimal estimate)
+    {
+        <section class="estimate-answer" aria-labelledby="estimate-answer-heading">
+            <h2 id="estimate-answer-heading" class="h5">Estimated monthly rent</h2>
+            <p class="estimate-price" data-estimate-bdt="@estimate.ToString("0", CultureInfo.InvariantCulture)">৳@estimate.ToString("N0") <small>/ month</small></p>
+            @if (Model.ComparedRent is decimal asking)
+            {
+                var difference = asking - estimate;
+                <p class="mb-0">Asking rent at comparison: <strong>৳@asking.ToString("N0")</strong>.
+                @if (difference == 0) { <span>It matches the estimate.</span> }
+                else { <span>It is <strong>৳@Math.Abs(difference).ToString("N0") @(difference > 0 ? "above" : "below")</strong> the estimate.</span> }
+                </p>
+            }
+            <p class="small mb-0 mt-2">Based on the inputs below. Condition, furnishing, amenities and current demand can affect the actual rent.</p>
+        </section>
+    }
+    <form asp-action="Predict" asp-route-listingId="@Model.Listing?.Id" method="post" class="card card-body my-3">
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+        <div class="row g-3">
+            <div class="col-sm-6">
+                <label asp-for="Input.Neighborhood" class="form-label">Neighborhood</label>
+                <select asp-for="Input.Neighborhood" required class="form-select">
+                    <option value="">Select a Dhaka neighborhood</option>
+                    @foreach (var location in Model.Info.Categories)
+                    {
+                        <option value="@location">@(location == "other" ? "Other Dhaka neighborhood" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(location))</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.Neighborhood" class="text-danger"></span>
+            </div>
+            <div class="col-sm-6">
+                <label asp-for="Input.Area" class="form-label"></label>
+                <input asp-for="Input.Area" type="number" required min="@bounds["Area"][0]" max="@bounds["Area"][1]" step="any" class="form-control" />
+                <small class="text-muted">@bounds["Area"][0]–@bounds["Area"][1] sq ft</small>
+                <span asp-validation-for="Input.Area" class="text-danger"></span>
+            </div>
+            <div class="col-sm-6">
+                <label asp-for="Input.Bedrooms" class="form-label"></label>
+                <input asp-for="Input.Bedrooms" type="number" required min="@bounds["Bed"][0]" max="@bounds["Bed"][1]" step="1" class="form-control" />
+                <span asp-validation-for="Input.Bedrooms" class="text-danger"></span>
+            </div>
+            <div class="col-sm-6">
+                <label asp-for="Input.Bathrooms" class="form-label"></label>
+                <input asp-for="Input.Bathrooms" type="number" required min="@bounds["Bath"][0]" max="@bounds["Bath"][1]" step="1" class="form-control" />
+                <span asp-validation-for="Input.Bathrooms" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="mt-3"><button class="btn btn-primary">Estimate monthly rent</button></div>
+    </form>
+    <details class="mb-3"><summary>How this estimate is calculated</summary>
+        <p class="mt-2">The model learned from Dhaka rental listings. It uses the neighborhood, floor area, bedroom and bathroom counts, and ratios calculated from them. The asking rent is used only for comparison.</p>
+        <p>On @Model.Info.TestRows.ToString("N0") listings in the notebook’s filtered test split, the @Model.Info.Model.ToLowerInvariant() had R² @metric.R2.ToString("0.000") and a mean absolute error of ৳@metric.Mae.ToString("N0") per month. Similar or repeated listings can occur across this split. An individual estimate can differ by more.</p>
+    </details>
+</section>

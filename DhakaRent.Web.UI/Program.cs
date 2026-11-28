@@ -75,6 +75,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 
 // 3. MVC Services
 builder.Services.AddScoped<DhakaRent.Web.UI.Services.CommunicationDirectory>();
+builder.Services.AddSingleton<DhakaRent.Web.UI.Services.DhakaRentEstimator>();
 builder.Services.AddScoped<DhakaRent.Web.UI.Services.ListingAssets>();
 builder.Services.AddHostedService<DhakaRent.Web.UI.Services.RentalSchedule>();
 builder.Services.AddScoped<DhakaRent.Web.UI.Services.OwnerCapacity>();

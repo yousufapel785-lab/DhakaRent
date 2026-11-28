@@ -20,6 +20,11 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Remove="RentModel/**" />
+    <EmbeddedResource Include="RentModel/rent.*" LogicalName="DhakaRent.RentModel.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

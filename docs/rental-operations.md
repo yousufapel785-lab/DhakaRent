@@ -23,7 +23,7 @@ The map uses Leaflet and OpenStreetMap tiles. Numeric coordinates remain availab
 | FR-15, FR-17 | Optional recurring base-rent invoices, in-app due, overdue, payment and lease-expiry notices, manual utility lines, metered electricity and equal allocation of building expenses | Enter both meter readings and the applicable tariff for the billing month. Allocate before issuing invoices. Any fractional cents are distributed in lease-ID order. Meter integrations and SMS delivery require separate services. |
 | FR-19 | Admin-assigned plan terms, optional trials, inventory limits, subscription invoices and confirmed manual collections | Prices and limits are entered by the admin. Assignments apply to new inventory. An owner with no assigned plan retains existing access. |
 | FR-16 | Manual rent and subscription collections | Live gateway checkout, webhook settlement and refunds need the chosen provider's API, merchant agreement, credentials and settlement policy. |
-| FR-21 | The repository contains prediction history storage | Tenant inference needs the thesis model or endpoint, preprocessing contract, feature schema and model version. |
+| FR-21 | Tenants can estimate monthly rent and compare a listing with the trained Dhaka model | The web server runs the embedded model and stores each result under the requesting tenant. [Demo and evaluation](../ml/rent/README.md) |
 | FR-24–25 | Internal document review | Official NID, tax and ownership checks require authorized providers and permission to process those records. |
 
 ## Deployment

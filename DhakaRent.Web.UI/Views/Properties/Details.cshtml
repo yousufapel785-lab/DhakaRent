@@ -175,6 +175,12 @@
                         </form>
                     }
 
+                    @if (Model.PropertyType != "Shop")
+                    {
+                        <a asp-controller="RentEstimate" asp-action="Index" asp-route-listingId="@propertyId"
+                           class="btn btn-outline-primary">Compare rent with AI</a>
+                    }
+
                     <!-- Contact Owner -->
                     <a asp-controller="PropertyInquiry"
                        asp-action="Create"

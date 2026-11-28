@@ -151,7 +151,9 @@ with sync_playwright() as pw:
         page.locator("#Password").fill(password)
         page.locator("main button[type=submit]").click()
 
+    assert "/Account/Login" in guest.get("/RentEstimate").url
     login(owner)
+    assert page.request.get("/RentEstimate").status == 403
     visit("/PropertyOwner/EditProperty/1")
     page.locator('[name=RemoveMedia][value="3"]').check()
     page.locator("main button[type=submit]").click()
@@ -177,6 +179,32 @@ with sync_playwright() as pw:
     guest_page.close()
 
     login(tenant)
+    visit("/Properties/Details/1")
+    page.get_by_role("link", name="Compare rent with AI").click()
+    assert page.locator("#Input_Neighborhood").input_value() == "mirpur"
+    assert float(page.locator("#Input_Area").input_value()) == 850
+    assert page.locator("#Input_Bedrooms").input_value() == "2"
+    assert page.locator("#Input_Bathrooms").input_value() == "1"
+    page.get_by_role("button", name="Estimate monthly rent").click()
+    answer = page.locator(".estimate-answer")
+    assert answer.locator("[data-estimate-bdt]").get_attribute("data-estimate-bdt") == "13056"
+    assert "৳22,000" in answer.inner_text() and "৳8,944 above" in answer.inner_text()
+    estimate_url = page.url
+    page.reload()
+    assert page.locator("[data-estimate-bdt]").is_visible()
+    page.get_by_role("link", name="AI rent estimate", exact=True).first.click()
+    page.locator("#Input_Neighborhood").select_option("dhanmondi")
+    page.locator("#Input_Area").fill("1200")
+    page.locator("#Input_Bedrooms").fill("3")
+    page.locator("#Input_Bathrooms").fill("2")
+    page.get_by_role("button", name="Estimate monthly rent").click()
+    assert page.locator("[data-estimate-bdt]").get_attribute("data-estimate-bdt") == "27509"
+    assert "Asking rent" not in page.locator(".estimate-answer").inner_text()
+    invalid = page.request.post("/RentEstimate/Predict", form={
+        "__RequestVerificationToken": page.locator('form[action*="Predict"] [name=__RequestVerificationToken]').input_value(),
+        "Input.Neighborhood": "unknown", "Input.Area": "5", "Input.Bedrooms": "2", "Input.Bathrooms": "1",
+    })
+    assert "Choose a neighborhood" in invalid.text() and "Enter a value from" in invalid.text()
     visit("/Properties?Area=Mirpur")
     heart = page.get_by_role("button", name="Wishlist for Garden apartment")
     assert heart.get_attribute("aria-pressed") == "false"
@@ -368,6 +396,8 @@ with sync_playwright() as pw:
     page.locator("#ConfirmPassword").fill(password)
     page.locator("#RegistrationConsent").check()
     page.locator("main button[type=submit]").click()
+    assert page.request.get(estimate_url).status == 404
+    assert page.request.get("/RentEstimate?listingId=1").status == 404
     assert page.request.get("/Messaging/Details/1").status == 404
     assert page.request.get("/RentalDesk/Receipt/1").status == 404
     assert page.request.get("/Documents/Download/1").status == 404

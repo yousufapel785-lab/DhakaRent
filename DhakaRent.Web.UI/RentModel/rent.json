@@ -1,0 +1,124 @@
+{
+  "model": "Stacking ensemble",
+  "categories": [
+    "adabor",
+    "aftab nagar",
+    "agargaon",
+    "badda",
+    "banani",
+    "banani dohs",
+    "banasree",
+    "bangshal",
+    "baridhara",
+    "baridhara dohs",
+    "bashabo",
+    "bashundhara r-a",
+    "cantonment",
+    "dakshin khan",
+    "dhaka",
+    "dhanmondi",
+    "eskaton",
+    "gulshan",
+    "hatirpool",
+    "hazaribag",
+    "ibrahimpur",
+    "jatra bari",
+    "joar sahara",
+    "kachukhet",
+    "kafrul",
+    "kakrail",
+    "kalabagan",
+    "kalachandpur",
+    "kathalbagan",
+    "khilgaon",
+    "khilkhet",
+    "kotwali",
+    "kuril",
+    "lalbagh",
+    "lalmatia",
+    "maghbazar",
+    "malibagh",
+    "maniknagar",
+    "mirpur",
+    "mohakhali",
+    "mohakhali dohs",
+    "mohammadpur",
+    "motijheel",
+    "mugdapara",
+    "nadda",
+    "new market",
+    "niketan",
+    "nikunja",
+    "north shahjahanpur",
+    "other",
+    "paribagh",
+    "rampura",
+    "shahjahanpur",
+    "shantinagar",
+    "shegunbagicha",
+    "shiddheswari",
+    "shyamoli",
+    "shyampur",
+    "sutrapur",
+    "taltola",
+    "tejgaon",
+    "turag",
+    "uttar khan",
+    "uttara"
+  ],
+  "bounds": {
+    "Area": [
+      200.0,
+      4400.0
+    ],
+    "Bed": [
+      1.0,
+      5.0
+    ],
+    "Bath": [
+      1.0,
+      5.0
+    ]
+  },
+  "trainRows": 21415,
+  "testRows": 5354,
+  "metrics": {
+    "Random forest": {
+      "r2": 0.8733023322133319,
+      "mae": 2431.287585128658,
+      "rmse": 5825.841391665045
+    },
+    "Tuned XGBoost": {
+      "r2": 0.87885900109494,
+      "mae": 2461.5310300271994,
+      "rmse": 5696.655041391561
+    },
+    "Gradient boosting": {
+      "r2": 0.8823722972740168,
+      "mae": 2617.5083516974564,
+      "rmse": 5613.440894027745
+    },
+    "Stacking ensemble": {
+      "r2": 0.8836040404070981,
+      "mae": 2424.683542051327,
+      "rmse": 5583.972863125971
+    }
+  },
+  "stage1": {
+    "subsample": 0.9,
+    "n_estimators": 700,
+    "min_child_weight": 5,
+    "max_depth": 7,
+    "learning_rate": 0.05,
+    "colsample_bytree": 0.7
+  },
+  "stage2": {
+    "learning_rate": 0.05,
+    "max_depth": 7,
+    "min_child_weight": 4,
+    "n_estimators": 800
+  },
+  "datasetSha256": "bcd4590a3520d072e8e9a091b832c03a110cbbe1a877bd5b0fab9f8a09f0078b",
+  "version": "dhaka-f808491c38e6",
+  "maxExportDifferenceBdt": 0.7321461298997747
+}
