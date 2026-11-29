@@ -1,43 +1,106 @@
-@model List<DhakaRent.Entities.Models.OwnerSubscription>
+@model DhakaRent.Web.UI.ViewModels.RentAccountingPage
+@using DhakaRent.Entities.Models
 @{
-    ViewData["Title"] = "Subscription";
     var admin = User.IsInRole("Admin");
-    var owners = (Dictionary<string,string?>)ViewData["Owners"]!;
+    ViewData["Title"] = admin ? "Subscription payments" : "Rent accounting";
+    var active = Model.Access?.AccessThrough >= OwnerSubscription.Today && Model.Access.AccessFrom <= OwnerSubscription.Today;
 }
-<h1>Subscription</h1>
+<h1>@ViewData["Title"]</h1>
+<partial name="_SuccessMessage" />
 @if (TempData["PlanError"] is string error) { <p role="alert" class="alert alert-warning">@error</p> }
-@if (admin) {
-    <details class="card card-body mb-3"><summary>Set an owner's plan</summary>
-        <form asp-action="Set" method="post" class="desk-form">
-            <label>Owner email<input name="ownerEmail" type="email" required /></label>
-            <label>Plan name<input name="plan" maxlength="100" required /></label>
-            <label>Building limit<input type="number" name="buildings" min="1" required /></label>
-            <label>Unit limit<input type="number" name="units" min="1" required /></label>
-            <label>Monthly fee (৳)<input type="number" name="fee" min="0" step=".01" required /></label>
-            <label>Trial through<input type="date" name="trialThrough" /></label>
-            <button class="btn btn-primary">Save terms</button>
-        </form></details>
-}
-@if (Model.Count == 0) { <p>No subscription plan has been assigned.</p> }
-@foreach (var plan in Model)
+@if (admin)
 {
-    <section class="card card-body mb-3"><h2>@plan.Plan</h2>
-        <p>@owners[plan.OwnerId] · @plan.BuildingLimit buildings · @plan.UnitLimit units · ৳@plan.MonthlyFee.ToString("N2") monthly</p>
-        @if (plan.TrialThrough.HasValue) { <p>Trial through @plan.TrialThrough.Value.ToString("dd MMM yyyy")</p> }
-        @if (admin) {
-            <form asp-action="Issue" method="post" class="desk-form">
-                <input type="hidden" name="ownerId" value="@plan.OwnerId" />
-                <label>Subscription billing month<input type="month" name="month" required /></label>
-                <button class="btn btn-outline-primary">Issue subscription invoice</button>
-            </form>
+    <p><strong>@Model.Waiting</strong> awaiting review · <strong>৳@Model.ConfirmedRevenue.ToString("N0")</strong> confirmed under the ৳199 plan · ৳@Model.RevenueThisMonth.ToString("N0") verified this month</p>
+    <details class="card card-body mb-3" open="@(Model.Recipient == null)">
+        <summary>bKash Merchant account · @(Model.Recipient?.Number ?? "Set up payments")</summary>
+        <form asp-action="Merchant" method="post" class="desk-form">
+            <label>Merchant number<input name="number" type="tel" inputmode="numeric" pattern="01[3-9][0-9]{8}" maxlength="11" value="@Model.Recipient?.Number" required /></label>
+            <button class="btn btn-primary">Save merchant number</button>
+        </form>
+        <small>Owners will see this number when paying. Previous submissions keep the number they paid.</small>
+    </details>
+}
+else
+{
+    <section class="card card-body mb-3">
+        <h2 class="h4">Rent accounting · ৳@OwnerSubscription.Price for @OwnerSubscription.Days days</h2>
+        <p lang="bn">বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি। সব ভবনের নতুন ভাড়া ও সার্ভিস বিল তৈরি করতে ৩০ দিনের জন্য ১৯৯ টাকা।</p>
+        @if (active)
+        {
+            <p><strong>Active through @Model.Access!.AccessThrough?.ToString("dd MMM yyyy")</strong> (Dhaka time)</p>
         }
-        @foreach (var month in plan.Months.OrderByDescending(m => m.Month)) {
-            <p>@month.Month.ToString("MMMM yyyy") · @month.Plan · ৳@month.Fee.ToString("N2") · @(month.ConfirmedUtc.HasValue ? "Confirmed" : "Awaiting payment")</p>
-            @if (admin && !month.ConfirmedUtc.HasValue) {
-                <form asp-action="Confirm" method="post" class="desk-form"><input type="hidden" name="id" value="@month.Id" />
-                    <label>Reference for received payment<input required maxlength="100" name="reference" /></label>
-                    <button class="btn btn-primary">Confirm subscription payment</button></form>
-            }
+        else if (Model.Access?.AccessThrough is DateOnly expired)
+        { <p>Accounting expired on @expired.ToString("dd MMM yyyy"). You can still collect outstanding bills and download previous statements.</p> }
+        <div class="d-flex gap-3"><a asp-controller="RentalDesk" asp-action="Index">Leases and billing</a><a asp-controller="RentStatements" asp-action="Index">Rent statements</a></div>
+        @if (Model.Access?.TrialThrough == null)
+        {
+            <form asp-action="Trial" method="post" class="mt-2"><button class="btn btn-primary">Start 30-day free trial</button></form>
+            <small lang="bn">বাটনে চাপলে ফ্রি ট্রায়াল শুরু হবে। এখন টাকা দিতে হবে না।</small>
         }
     </section>
+    @if (Model.Pending)
+    { <p class="alert alert-info">Your payment is awaiting verification. Keep your bKash receipt. You do not need to pay again.</p> }
+    else if (Model.Recipient == null)
+    { <p>Merchant payments will open once the administrator sets up the bKash Merchant account.</p> }
+    else
+    {
+        <details class="card card-body mb-3"><summary>Pay ৳@OwnerSubscription.Price for 30 days</summary>
+            <p class="mt-2 mb-1" lang="bn">আগেই টাকা দিয়ে থাকলে আবার পাঠাতে হবে না। সেই পেমেন্টের TrxID জমা দিন।</p>
+            <ol class="mt-3">
+                <li lang="bn">বিকাশ অ্যাপে <strong>Payment</strong> বেছে নিন। মার্চেন্ট নম্বর <strong>@Model.Recipient.Number</strong>-এ <strong>৳@OwnerSubscription.Price</strong> পরিশোধ করুন।</li>
+                <li lang="bn">বিকাশের রসিদ থেকে <strong>TrxID</strong> কপি করে নিচে দিন।</li>
+            </ol>
+            <form asp-action="Submit" method="post" class="desk-form">
+                <input type="hidden" name="recipientId" value="@Model.Recipient.Id" />
+                <label>bKash transaction ID<input name="transactionId" maxlength="10" pattern="[a-zA-Z0-9]{10}" autocapitalize="characters" required /></label>
+                <button class="btn btn-primary">Submit for verification</button>
+            </form>
+            <small>After verification, 30 days are added to your remaining time or begin on the approval date if your access has expired. Renewals are manual.</small>
+        </details>
+    }
+}
+<h2 class="h4">Payment history</h2>
+@if (admin) {
+    <form method="get" class="desk-form"><label>Owner email or transaction ID<input name="search" maxlength="256" value="@Model.Search" /></label><button class="btn btn-outline-primary">Search payments</button><a asp-action="Index">Show all</a></form>
+}
+@if (Model.History.Count == 0) { <p>No matching payments.</p> }
+@foreach (var item in Model.History)
+{
+    var p = item.Payment;
+    <article class="card card-body mb-3">
+        <h3 class="h5">৳@p.Amount · @p.TransactionId</h3>
+        @if (admin) { <p>@item.Name · @item.Email</p> }
+        <p class="mb-1">Merchant @p.Recipient.Number · Submitted @p.SubmittedUtc.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p>
+        @if (p.ReviewedUtc is DateTime reviewed) { <p class="small mb-1">Reviewed @reviewed.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
+        @if (p.Status == PaymentReview.Approved)
+        { <p class="mb-0"><strong>Confirmed</strong> · Receipt #@p.Id · @p.PeriodStart?.ToString("dd MMM yyyy") through @p.PeriodEnd?.ToString("dd MMM yyyy")</p> }
+        else if (p.Status == PaymentReview.Rejected)
+        { <p class="mb-0"><strong>Returned for correction</strong> · @p.Reason</p> }
+        else {
+            <p>Awaiting verification</p>
+            @if (admin) {
+                <form asp-action="Approve" method="post" class="desk-form"><input type="hidden" name="id" value="@p.Id" />
+                    <label><input type="checkbox" name="verified" value="true" required /> I matched the transaction ID, merchant and ৳@p.Amount in bKash.</label>
+                    <button class="btn btn-primary">Confirm payment</button>
+                </form>
+                <details><summary>Return for correction</summary>
+                    <form asp-action="Reject" method="post" class="desk-form"><input type="hidden" name="id" value="@p.Id" />
+                        <label>Reason shown to owner<input name="reason" maxlength="200" required /></label>
+                        <button class="btn btn-outline-secondary">Return payment reference</button>
+                    </form>
+                </details>
+            }
+        }
+    </article>
+}
+@if (Model.Page > 1) { <a asp-action="Index" asp-route-page="@(Model.Page - 1)" asp-route-search="@Model.Search">Previous payments</a> }
+@if (Model.More) { <a asp-action="Index" asp-route-page="@(Model.Page + 1)" asp-route-search="@Model.Search">Next payments</a> }
+<p><a asp-action="Index" asp-route-legacy="true">View previous plan invoices</a></p>
+@if (Context.Request.Query["legacy"] == "true")
+{
+    <h2 class="h4">Previous plan invoices</h2>
+    @if (Model.Previous.Count == 0) { <p>No previous plan invoices.</p> }
+    @foreach (var m in Model.Previous) {
+        <p>@m.Email · @m.Month.ToString("MMM yyyy") · @m.Plan · ৳@m.Fee.ToString("N2") · @(m.ConfirmedUtc.HasValue ? "Confirmed" : "Archived, no payment requested") @m.Reference</p>
+    }
 }

@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Leases and billing";
     var owner = User.IsInRole("PropertyOwner");
+    var canBill = ViewData["CanBill"] is true;
     var today = DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd");
 }
 <h1>Leases and billing</h1>
@@ -17,6 +18,7 @@
 @if (TempData["DeskError"] is string error) { <p role="alert" class="alert alert-warning">@error</p> }
 @if (owner)
 {
+    @if (!canBill) { <p class="alert alert-light">To issue new invoices, <a asp-controller="Subscriptions" asp-action="Index">start your trial or renew Rent accounting</a>. You can still record payments on existing bills.</p> }
     <a asp-action="Export" class="btn btn-outline-primary mb-3">Download rent report</a>
     <details class="card mb-4 p-3"><summary>Start a lease</summary>
         <form asp-action="Start" method="post" class="desk-form">
@@ -48,12 +50,16 @@
                         <input type="hidden" name="leaseId" value="@lease.Id" />
                         <label>Agreed end date<input type="date" name="agreedUntil" value="@(lease.AgreedUntil?.ToString("yyyy-MM-dd"))" /></label>
                         <label>Deposit obligations<textarea name="depositObligations" maxlength="500">@lease.DepositObligations</textarea></label>
-                        @if (lease.EndDate == null) {
+                        @if (lease.EndDate == null && canBill) {
                             <label><input type="checkbox" name="automaticRent" value="true" checked="@lease.NextRentInvoiceMonth.HasValue" /> Issue a rent-only invoice every month, starting this month. For itemized utilities, issue invoices manually.</label>
+                        }
+                        @if (!canBill && lease.NextRentInvoiceMonth.HasValue) {
+                            <label><input type="checkbox" name="stopAutomaticRent" value="true" /> Turn off automatic invoices. Otherwise they resume after renewal.</label>
                         }
                         <button class="btn btn-primary">Save lease terms</button>
                     </form>
                 </details>
+                @if (canBill) {
                 <details><summary>Issue monthly invoice</summary>
                     <form asp-action="Bill" method="post" class="desk-form">
                         <input type="hidden" name="leaseId" value="@lease.Id" />
@@ -70,6 +76,7 @@
                         <button class="btn btn-primary">Issue invoice</button>
                     </form>
                 </details>
+                }
                 @if (lease.EndDate == null)
                 {
                     <details><summary>Record move-out</summary><form asp-action="End" method="post" class="desk-form">

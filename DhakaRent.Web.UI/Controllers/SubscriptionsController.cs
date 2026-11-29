@@ -1,10 +1,9 @@
-using System.Globalization;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using DhakaRent.DataAccess.Context;
-using DhakaRent.DataAccess.Identity;
 using DhakaRent.Entities.Models;
+using DhakaRent.Web.UI.ViewModels;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,68 +11,139 @@ namespace DhakaRent.Web.UI.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Authorize(Roles = "Admin,PropertyOwner"), AutoValidateAntiforgeryToken]
-public class SubscriptionsController(ApplicationDbContext db, UserManager<ApplicationUser> users) : Controller
+public class SubscriptionsController(ApplicationDbContext db) : Controller
 {
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
-    public async Task<IActionResult> Index()
+    [HttpGet]
+    public async Task<IActionResult> Index(string? search, int page = 1, bool legacy = false)
     {
         var admin = User.IsInRole("Admin");
-        var plans = await db.Set<OwnerSubscription>().AsNoTracking().Include(p => p.Months)
-            .Where(p => admin || p.OwnerId == Actor).OrderBy(p => p.Plan).ToListAsync();
-        var ids = plans.Select(p => p.OwnerId).ToList();
-        ViewData["Owners"] = await db.Users.Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Email);
-        return View(plans);
+        const int pageSize = 25;
+        if (!ModelState.IsValid || page < 1 || page > int.MaxValue / pageSize || search?.Length > 256) return BadRequest();
+        var access = admin ? null : await db.Set<OwnerSubscription>().AsNoTracking().SingleOrDefaultAsync(s => s.OwnerId == Actor);
+        var recipient = await db.Set<BillingRecipient>().AsNoTracking().OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+        var payments = db.Set<AccountingPayment>().AsNoTracking().Where(p => admin || p.OwnerId == Actor);
+        var waiting = await payments.CountAsync(p => p.Status == PaymentReview.Pending);
+        var today = OwnerSubscription.Today;
+        var monthUtc = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-6);
+        var nextMonthUtc = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1).AddHours(-6);
+        var totals = admin ? await payments.Where(p => p.Status == PaymentReview.Approved)
+            .GroupBy(p => 1).Select(g => new {
+                All = g.Sum(p => (long)p.Amount),
+                ThisMonth = g.Sum(p => p.ReviewedUtc >= monthUtc && p.ReviewedUtc < nextMonthUtc ? (long)p.Amount : 0L)
+            }).SingleOrDefaultAsync() : null;
+        var history = from p in payments.Include(p => p.Recipient)
+                      join u in db.Users on p.OwnerId equals u.Id
+                      select new { Payment = p, u.FullName, u.Email, u.NormalizedEmail };
+        search = search?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrEmpty(search))
+            history = history.Where(r => r.Payment.TransactionId == search || r.NormalizedEmail == search);
+        var rows = await history.OrderBy(r => r.Payment.Status == PaymentReview.Pending ? 0 : 1)
+            .ThenByDescending(r => r.Payment.Id).Skip((page - 1) * pageSize).Take(pageSize + 1)
+            .Select(r => new PaymentHistoryItem(r.Payment, r.FullName, r.Email)).ToListAsync();
+        var previous = legacy ? await (from m in db.Set<SubscriptionMonth>().AsNoTracking()
+            join u in db.Users on m.OwnerId equals u.Id where admin || m.OwnerId == Actor
+            orderby m.Month descending, m.Id descending
+            select new PreviousInvoice(u.Email, m.Month, m.Plan, m.Fee, m.ConfirmedUtc, m.Reference)).ToListAsync() : [];
+        return View(new RentAccountingPage(access, recipient, waiting > 0, rows.Take(pageSize).ToList(),
+            page, rows.Count > pageSize, search, waiting, totals?.All ?? 0, totals?.ThisMonth ?? 0, previous));
     }
 
     [HttpPost, Authorize(Roles = "Admin")]
-    public async Task<IActionResult> Set(string ownerEmail, string plan, int buildings, int units, decimal fee, DateOnly? trialThrough)
+    public async Task<IActionResult> Merchant(string number)
     {
-        if (!ModelState.IsValid || string.IsNullOrWhiteSpace(plan) || plan.Length > 100 || buildings < 1 || units < 1 ||
-            fee < 0 || fee > 999999999m || decimal.Round(fee, 2) != fee) return Error("Check the plan name, limits and fee.");
-        var owner = await users.FindByEmailAsync(ownerEmail.Trim());
-        if (owner == null || !await users.IsInRoleAsync(owner, "PropertyOwner")) return Error("Choose a registered property owner.");
-        var sub = await db.Set<OwnerSubscription>().FindAsync(owner.Id);
-        if (sub == null) { sub = new() { OwnerId = owner.Id }; db.Add(sub); }
-        sub.Plan = plan.Trim();
-        sub.BuildingLimit = buildings;
-        sub.UnitLimit = units;
-        sub.MonthlyFee = fee;
-        sub.TrialThrough = trialThrough;
-        sub.Revision = Guid.NewGuid();
-        return await Save("Subscription terms saved", owner.Id);
+        number = number?.Trim() ?? "";
+        if (!Regex.IsMatch(number, @"\A01[3-9][0-9]{8}\z"))
+            return Message("Enter the 11-digit Bangladesh mobile number of your bKash Merchant account.", true);
+        var latest = await db.Set<BillingRecipient>().OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+        if (latest?.Number == number) return Message("This merchant number is already in use.");
+        db.Add(new BillingRecipient { Number = number, SetBy = Actor, SetUtc = DateTime.UtcNow });
+        return await Save("Merchant payment number saved.");
+    }
+
+    [HttpPost, Authorize(Roles = "PropertyOwner")]
+    public async Task<IActionResult> Trial()
+    {
+        var plan = await PlanFor(Actor);
+        if (plan.TrialThrough.HasValue) return Message("Your one-time trial has already been used.");
+        plan.Extend(OwnerSubscription.Today);
+        plan.TrialThrough = plan.AccessThrough;
+        return await Save($"Your free trial is valid through {plan.AccessThrough:dd MMM yyyy}.");
+    }
+
+    [HttpPost, Authorize(Roles = "PropertyOwner")]
+    public async Task<IActionResult> Submit(int recipientId, string transactionId)
+    {
+        transactionId = transactionId?.Trim().ToUpperInvariant() ?? "";
+        if (!Regex.IsMatch(transactionId, @"\A[A-Z0-9]{10}\z"))
+            return Message("Enter the 10 letters and digits of the transaction ID from your bKash receipt.", true);
+        if (!await db.Set<BillingRecipient>().AnyAsync(r => r.Id == recipientId))
+            return Message("Refresh this page to see the merchant number.", true);
+        if (await db.Set<AccountingPayment>().AnyAsync(p => p.OwnerId == Actor && p.Status == PaymentReview.Pending))
+            return Message("Your payment is awaiting review. You do not need to pay again.");
+        if (await db.Set<AccountingPayment>().AnyAsync(p => p.TransactionId == transactionId && p.Status != PaymentReview.Rejected)
+            || await db.Set<SubscriptionMonth>().AnyAsync(m => m.ConfirmedUtc != null && m.Reference != null &&
+                m.Reference.Trim().ToUpper() == transactionId))
+            return Message("This transaction ID has already been submitted. Check your receipt before trying again.", true);
+        db.Add(new AccountingPayment { OwnerId = Actor, TransactionId = transactionId, RecipientId = recipientId, SubmittedUtc = DateTime.UtcNow });
+        return await Save("Payment submitted. Keep your receipt while the administrator verifies it.");
     }
 
     [HttpPost, Authorize(Roles = "Admin")]
-    public async Task<IActionResult> Issue(string ownerId, string month)
+    public async Task<IActionResult> Approve(int id, bool verified)
     {
-        if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-            return Error("Select a billing month.");
-        var sub = await db.Set<OwnerSubscription>().FindAsync(ownerId);
-        if (sub == null) return NotFound();
-        if (await db.Set<SubscriptionMonth>().AnyAsync(m => m.OwnerId == ownerId && m.Month == date))
-            return Error("That month has already been billed.");
-        db.Add(new SubscriptionMonth { OwnerId = ownerId, Month = date, Plan = sub.Plan, Fee = sub.MonthlyFee });
-        return await Save("Subscription invoice issued", ownerId);
+        if (!verified) return Message("Match the amount, merchant number and transaction ID with the bKash merchant record first.", true);
+        var payment = await db.Set<AccountingPayment>().SingleOrDefaultAsync(p => p.Id == id);
+        if (payment == null) return NotFound();
+        if (payment.Status != PaymentReview.Pending) return Message("This payment has already been reviewed.");
+        var plan = await PlanFor(payment.OwnerId);
+        payment.PeriodStart = plan.Extend(OwnerSubscription.Today);
+        payment.PeriodEnd = plan.AccessThrough;
+        payment.Status = PaymentReview.Approved;
+        payment.ReviewedUtc = DateTime.UtcNow;
+        payment.ReviewedBy = Actor;
+        // EF commits the review and access extension together; both rows have concurrency tokens.
+        return await Save($"Payment confirmed. Access is valid through {payment.PeriodEnd:dd MMM yyyy}.");
     }
 
     [HttpPost, Authorize(Roles = "Admin")]
-    public async Task<IActionResult> Confirm(int id, string reference)
+    public async Task<IActionResult> Reject(int id, string reason)
     {
-        if (string.IsNullOrWhiteSpace(reference) || reference.Length > 100) return Error("Enter a payment reference.");
-        var month = await db.Set<SubscriptionMonth>().SingleOrDefaultAsync(m => m.Id == id && m.ConfirmedUtc == null);
-        if (month == null) return NotFound();
-        month.ConfirmedUtc = DateTime.UtcNow;
-        month.Reference = reference.Trim();
-        return await Save("Subscription payment confirmed", month.OwnerId);
+        reason = reason?.Trim() ?? "";
+        if (reason.Length is < 1 or > 200) return Message("Give the owner a short reason (up to 200 characters).", true);
+        var payment = await db.Set<AccountingPayment>().SingleOrDefaultAsync(p => p.Id == id);
+        if (payment == null) return NotFound();
+        if (payment.Status != PaymentReview.Pending) return Message("This payment has already been reviewed.");
+        payment.Status = PaymentReview.Rejected;
+        payment.Reason = reason;
+        payment.ReviewedBy = Actor;
+        payment.ReviewedUtc = DateTime.UtcNow;
+        return await Save("Payment returned to the owner for correction.");
     }
 
-    private IActionResult Error(string message) { TempData["PlanError"] = message; return RedirectToAction(nameof(Index)); }
-    private async Task<IActionResult> Save(string action, string ownerId)
+    private async Task<OwnerSubscription> PlanFor(string ownerId)
     {
-        db.AuditEvents.Add(new() { ActorId = Actor, Action = action, Resource = $"Subscription/{ownerId}" });
+        var plan = await db.Set<OwnerSubscription>().FindAsync(ownerId);
+        if (plan != null) return plan;
+        plan = new OwnerSubscription { OwnerId = ownerId, Plan = "Rent accounting" };
+        db.Add(plan);
+        return plan;
+    }
+
+    private async Task<IActionResult> Save(string success)
+    {
         try { await db.SaveChangesAsync(); }
-        catch (DbUpdateException) { return Error("The subscription changed. Refresh and retry."); }
+        catch (DbUpdateException)
+        {
+            return Message("Could not save this change. Check the latest payment status before retrying. Do not send money again.", true);
+        }
+        return Message(success);
+    }
+
+    private IActionResult Message(string text, bool error = false)
+    {
+        TempData[error ? "PlanError" : "SuccessMessage"] = text;
         return RedirectToAction(nameof(Index));
     }
 }
