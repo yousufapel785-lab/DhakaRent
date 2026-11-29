@@ -12,13 +12,9 @@ namespace DhakaRent.Web.UI.Controllers
     {
         private readonly IBuildingFacade _buildingFacade;
 
-        private readonly DhakaRent.Web.UI.Services.OwnerCapacity _capacity;
-
-        public BuildingController(DhakaRent.Web.UI.Services.OwnerCapacity capacity,
-            IBuildingFacade buildingFacade)
+        public BuildingController(IBuildingFacade buildingFacade)
         {
             _buildingFacade = buildingFacade;
-            _capacity = capacity;
         }
 
         // GET: /Building
@@ -75,7 +71,7 @@ namespace DhakaRent.Web.UI.Controllers
 
             try
             {
-                await _capacity.CreateAsync(ownerId, true, () => _buildingFacade.CreateAsync(ownerId, input));
+                await _buildingFacade.CreateAsync(ownerId, input);
 
                 TempData["SuccessMessage"] =
                     "Building created successfully.";

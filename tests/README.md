@@ -8,4 +8,4 @@ Install Python Playwright and its Chromium browser. Supply the local base URL in
 python tests/rental_workflow.py
 ```
 
-The test covers listing uploads and edits, approval and media visibility, a partial payment, maintenance, tenant document review, access revocation and subscription limits. Map tiles are intercepted so the test can run offline.
+The test covers listing uploads and edits, approval and media visibility, a partial payment, maintenance, tenant document review, access revocation and trial, renewal, manual bKash verification and free inventory. Map tiles are intercepted so the test can run offline.

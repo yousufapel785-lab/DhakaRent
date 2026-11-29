@@ -39,11 +39,18 @@ public sealed class RentalSchedule(IServiceScopeFactory scopes, ILogger<RentalSc
 
         await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation) : null;
-        var leases = await db.Leases.Where(l => l.NextRentInvoiceMonth <= today && l.EndDate == null)
-            .OrderBy(l => l.NextRentInvoiceMonth).Take(100).ToListAsync(cancellation);
-        foreach (var lease in leases)
+        var leases = await (from lease in db.Leases
+            join access in db.ActiveRentAccounting(today) on lease.Unit.Floor.Building.OwnerId equals access.OwnerId
+            where lease.NextRentInvoiceMonth <= today && lease.EndDate == null
+            orderby lease.NextRentInvoiceMonth, lease.Id
+            select new { Lease = lease, access.AccessFrom }).Take(100).ToListAsync(cancellation);
+        foreach (var item in leases)
         {
+            var lease = item.Lease;
+            var start = item.AccessFrom!.Value;
+            var firstCoveredMonth = new DateOnly(start.Year, start.Month, 1);
             var month = lease.NextRentInvoiceMonth!.Value;
+            if (month < firstCoveredMonth) month = firstCoveredMonth;
             if (!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month, cancellation))
             {
                 var invoice = new RentInvoice

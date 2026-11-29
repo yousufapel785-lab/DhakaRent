@@ -16,16 +16,13 @@ namespace DhakaRent.Web.UI.Controllers
         private readonly IFloorFacade _floorFacade;
         private readonly IBuildingFacade _buildingFacade;
 
-        private readonly DhakaRent.Web.UI.Services.OwnerCapacity _capacity;
-
         private readonly DhakaRent.DataAccess.Context.ApplicationDbContext _db;
-        public RentalUnitController(DhakaRent.Web.UI.Services.OwnerCapacity capacity, DhakaRent.DataAccess.Context.ApplicationDbContext db,
+        public RentalUnitController(DhakaRent.DataAccess.Context.ApplicationDbContext db,
             IRentalUnitFacade unitFacade,
             IFloorFacade floorFacade,
             IBuildingFacade buildingFacade)
         {
             _unitFacade = unitFacade;
-            _capacity = capacity;
             _db = db;
             _floorFacade = floorFacade;
             _buildingFacade = buildingFacade;
@@ -152,7 +149,7 @@ namespace DhakaRent.Web.UI.Controllers
                     model.Bathrooms
                 );
 
-                await _capacity.CreateAsync(ownerId, false, () => _unitFacade.CreateAsync(floorId, ownerId, input));
+                await _unitFacade.CreateAsync(floorId, ownerId, input);
 
                 TempData["SuccessMessage"] =
                     "Rental unit created successfully.";

@@ -15,6 +15,9 @@ namespace DhakaRent.DataAccess.Context
         {
         }
 
+        public IQueryable<OwnerSubscription> ActiveRentAccounting(DateOnly today) =>
+            Set<OwnerSubscription>().Where(p => p.AccessFrom <= today && p.AccessThrough >= today);
+
         // Business Entity DbSets
 
         public DbSet<Property> Properties { get; set; }
@@ -61,6 +64,10 @@ namespace DhakaRent.DataAccess.Context
 
 
             builder.Entity<OwnerSubscription>().HasOne<ApplicationUser>().WithOne().HasForeignKey<OwnerSubscription>(s => s.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<AccountingPayment>().HasOne<ApplicationUser>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<AccountingPayment>().HasIndex(p => p.TransactionId).IsUnique().HasFilter("[Status] <> 2");
+            builder.Entity<AccountingPayment>().HasIndex(p => p.OwnerId).IsUnique().HasFilter("[Status] = 0");
+            builder.Entity<AccountingPayment>().HasOne(p => p.Recipient).WithMany().HasForeignKey(p => p.RecipientId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<SubscriptionMonth>().HasOne<OwnerSubscription>().WithMany(s => s.Months).HasForeignKey(m => m.OwnerId);
             builder.Entity<SubscriptionMonth>().HasIndex(m => new { m.OwnerId, m.Month }).IsUnique();
             builder.Entity<SubscriptionMonth>().Property(m => m.ConfirmedUtc).IsConcurrencyToken();

@@ -57,6 +57,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
     {
         await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        if (!await db.ActiveRentAccounting(Today).AnyAsync(s => s.OwnerId == ownerId))
+            throw new ArgumentException("Open Rent accounting to start your trial or renew before issuing a new invoice.");
         var lease = await Owned(ownerId).SingleOrDefaultAsync(l => l.Id == leaseId);
         month = new DateOnly(month.Year, month.Month, 1);
         if (lease == null || month < new DateOnly(lease.StartDate.Year, lease.StartDate.Month, 1) || month > lease.EndDate || month > Today)

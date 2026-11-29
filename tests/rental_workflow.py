@@ -155,8 +155,12 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Log out").click()
         visit("/Account/Login")
         page.locator("#Email").fill(email)
-        page.locator("#Password").fill(password)
+        page.locator("#Password").fill(admin_password if email == admin_email else password)
         page.locator("main button[type=submit]").click()
+
+    def protected_post(path, values):
+        token = page.locator("input[name=__RequestVerificationToken]").first.input_value()
+        return page.request.post(path, form=dict(values, __RequestVerificationToken=token))
 
     assert "/Account/Login" in guest.get("/RentEstimate").url
     login(owner)
@@ -346,6 +350,18 @@ with sync_playwright() as pw:
     })
     assert "no longer available for viewings" in blocked_viewing.text()
     visit("/RentalDesk")
+    assert page.get_by_text("Issue monthly invoice", exact=True).count() == 0
+    assert "before issuing a new invoice" in protected_post("/RentalDesk/Bill",
+        {"leaseId": "1", "month": today.strftime("%Y-%m")}).text()
+    assert "to enable automatic invoices" in protected_post("/RentalDesk/Terms",
+        {"leaseId": "1", "automaticRent": "true"}).text()
+    visit("/Subscriptions")
+    page.get_by_role("button", name="Start 30-day free trial").click()
+    trial_end = (today + timedelta(days=29)).strftime("%d %b %Y")
+    assert "Active through " + trial_end in page.locator("main").inner_text()
+    assert "already been used" in protected_post("/Subscriptions/Trial", {}).text()
+    assert protected_post("/Subscriptions/Merchant", {"number":"01700000000"}).status == 403
+    visit("/RentalDesk")
     page.get_by_text("Agreement, renewal and deposit").click()
     fill_form(
         "Terms",
@@ -490,16 +506,39 @@ with sync_playwright() as pw:
     page.locator("[name=remarks]").fill("Address checked")
     page.get_by_role("button", name="Mark resolved").click()
     visit("/Subscriptions")
-    page.get_by_text("Set an owner's plan").click()
-    fill_form(
-        "Set",
-        dict(ownerEmail=owner, plan="Test plan", buildings="1", units="1", fee="100"),
-    )
-    fill_form("Issue", dict(month=today.strftime("%Y-%m")))
-    fill_form("Confirm", dict(reference="Paid at office"))
+    fill_form("Merchant", dict(number="01700000000"))
     login(owner)
     visit("/Subscriptions")
-    assert "Confirmed" in page.locator("main").inner_text()
+    page.get_by_text("Pay ৳199 for 30 days", exact=True).click()
+    fill_form("Submit", dict(transactionId="aaa2222222"))
+    assert "Awaiting verification" in page.locator("main").inner_text()
+    assert "awaiting review" in protected_post("/Subscriptions/Submit", {"recipientId":"1","transactionId":"ABC2222222"}).text()
+    assert protected_post("/Subscriptions/Approve", {"id":"1","verified":"true"}).status == 403
+    login(admin_email)
+    visit("/Subscriptions")
+    page.get_by_text("Return for correction", exact=True).click()
+    fill_form("Reject", dict(reason="Check the transaction ID on your receipt."))
+    login(owner)
+    visit("/Subscriptions")
+    assert "Check the transaction ID on your receipt." in page.locator("main").inner_text()
+    page.get_by_text("Pay ৳199 for 30 days", exact=True).click()
+    fill_form("Submit", dict(transactionId="abc2222222"))
+    login(admin_email)
+    visit("/Subscriptions")
+    assert "Match the amount" in protected_post("/Subscriptions/Approve", {"id":"2"}).text()
+    approval = page.locator('form[action$="/Approve"]')
+    approval.locator("[name=verified]").check()
+    # Two admin tabs verifying the same transfer must grant exactly one 30-day extension.
+    results = approval.evaluate("""async form => Promise.all([1, 2].map(async () =>
+        (await fetch(form.action, {method: 'POST', body: new FormData(form)})).status))""")
+    assert results == [200, 200]
+    visit("/Subscriptions")
+    assert "৳199 confirmed" in page.locator("main").inner_text()
+    assert "already been reviewed" in protected_post("/Subscriptions/Approve", {"id":"2", "verified":"true"}).text()
+    login(owner)
+    visit("/Subscriptions")
+    assert "Active through " + (today + timedelta(days=59)).strftime("%d %b %Y") in page.locator("main").inner_text()
+    assert "already been submitted" in protected_post("/Subscriptions/Submit", {"recipientId":"1","transactionId":"abc2222222"}).text()
     visit("/Building/Create")
     for key, value in [
         ("Name", "Second building"),
@@ -508,7 +547,7 @@ with sync_playwright() as pw:
     ]:
         page.locator("#" + key).fill(value)
     page.locator("main button[type=submit]").click()
-    assert "building limit has been reached" in page.locator("main").inner_text()
+    assert "Second building" in page.locator("main").inner_text()
     page.get_by_role("button", name="Log out").click()
     visit("/Account/Register")
     page.locator("#FullName").fill("Independent tenant")
@@ -517,6 +556,7 @@ with sync_playwright() as pw:
     page.locator("#ConfirmPassword").fill(password)
     page.locator("#RegistrationConsent").check()
     page.locator("main button[type=submit]").click()
+    assert page.request.get("/Subscriptions").status == 403
     assert page.request.get(estimate_url).status == 404
     assert page.request.get("/RentEstimate?listingId=1").status == 404
     assert page.request.get("/Messaging/Details/1").status == 404
@@ -526,7 +566,7 @@ with sync_playwright() as pw:
     visit("/RentalDesk")
     assert "no leases for this account" in page.locator("main").inner_text()
     print(
-        "Access, private documents, review, allocation, meter billing, subscription limits and scoped accounting passed."
+        "Access, private documents, review, allocation, meter billing, subscription verification and scoped accounting passed."
     )
     print(
         "Owner listing with map, image, MP4, moderation, gallery, range playback, lease, itemized bill, partial payment, receipt, export and maintenance passed."
@@ -545,3 +585,6 @@ with sync_playwright() as pw:
     assert page.request.get("/RentStatements?buildingId=1").status == 404
     assert page.request.get("/RentStatements?unitId=1").status == 404
     print("Owner inventory, date and tenant filters, monthly and combined PDFs, printing and owner isolation passed.")
+    visit("/Subscriptions")
+    assert "ABC2222222" not in page.locator("main").inner_text()
+    assert "already been submitted" in protected_post("/Subscriptions/Submit", {"recipientId":"1","transactionId":"ABC2222222"}).text()

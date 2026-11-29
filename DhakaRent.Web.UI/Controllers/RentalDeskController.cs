@@ -23,7 +23,11 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
         var owner = User.IsInRole("PropertyOwner");
         ViewData["Notices"] = await db.Set<DhakaRent.Entities.Models.RentalNotice>().AsNoTracking()
             .Where(n => n.UserId == Actor).OrderByDescending(n => n.Id).Take(20).Select(n => n.Message).ToListAsync();
-        if (owner) ViewData["Units"] = await inventory.VacantUnitsAsync(Actor);
+        if (owner)
+        {
+            ViewData["Units"] = await inventory.VacantUnitsAsync(Actor);
+            ViewData["CanBill"] = await db.ActiveRentAccounting(DhakaRent.Entities.Models.OwnerSubscription.Today).AnyAsync(p => p.OwnerId == Actor);
+        }
         return View(await operations.GetLeasesAsync(Actor, owner));
     }
 
@@ -68,10 +72,13 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
         Change(() => operations.CloseTicketAsync(Actor, ticketId, expense));
 
     [HttpPost, Authorize(Roles = "PropertyOwner")]
-    public Task<IActionResult> Terms(int leaseId, DateOnly? agreedUntil, string? depositObligations, bool automaticRent) =>
+    public Task<IActionResult> Terms(int leaseId, DateOnly? agreedUntil, string? depositObligations, bool automaticRent, bool stopAutomaticRent) =>
         Change(async () =>
         {
             var lease = await db.Leases.SingleOrDefaultAsync(l => l.Id == leaseId && l.Unit.Floor.Building.OwnerId == Actor);
+            var canBill = await db.ActiveRentAccounting(DhakaRent.Entities.Models.OwnerSubscription.Today).AnyAsync(p => p.OwnerId == Actor);
+            if (automaticRent && !canBill)
+                throw new ArgumentException("Start your trial or renew Rent accounting to enable automatic invoices.");
             if (lease == null || agreedUntil < lease.StartDate || depositObligations?.Length > 500 ||
                 (lease.AgreedUntil.HasValue && (!agreedUntil.HasValue || agreedUntil < lease.AgreedUntil)))
                 throw new ArgumentException("Keep the existing end date or select a later one and enter up to 500 characters.");
@@ -85,8 +92,10 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             }
             lease.DepositObligations = depositObligations?.Trim();
             var today = DateTime.UtcNow.AddHours(6);
-            lease.NextRentInvoiceMonth = automaticRent && lease.EndDate == null
-                ? lease.NextRentInvoiceMonth ?? new DateOnly(today.Year, today.Month, 1) : null;
+            if (lease.EndDate.HasValue || stopAutomaticRent || (canBill && !automaticRent))
+                lease.NextRentInvoiceMonth = null;
+            else if (automaticRent)
+                lease.NextRentInvoiceMonth ??= new DateOnly(today.Year, today.Month, 1);
             await db.SaveChangesAsync();
         });
 

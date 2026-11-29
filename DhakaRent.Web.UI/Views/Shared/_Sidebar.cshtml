@@ -6,7 +6,7 @@
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var workspace = new List<(string Name, string Controller, string Action, string Icon)>();
     if (User.IsInRole("Admin") || User.IsInRole("PropertyOwner"))
-        workspace.Add(("Subscription", "Subscriptions", "Index", "clipboard-list"));
+        workspace.Add((User.IsInRole("Admin") ? "Subscription payments" : "Rent accounting", "Subscriptions", "Index", "clipboard-list"));
     if (User.IsInRole("Admin"))
     {
         workspace.Add(("Dashboard", "Admin", "Dashboard", "layout-dashboard"));
