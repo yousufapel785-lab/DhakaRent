@@ -1,0 +1,18 @@
+@page { size: A4; margin: 15mm; }
+html, body, .shell-middle, .content-scroll, .page-content {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: white;
+}
+body > :not(.shell-middle), .shell-sidebar, .page-content > :not(#rent-report),
+#rent-report button, #pdf-status { display: none !important; }
+#rent-report .card { display: block; box-shadow: none !important; border: 0; padding: 0; }
+#rent-report .table-responsive { overflow: visible; }
+#rent-report h2, #rent-report h3, #rent-report h4, #rent-report h5 { break-after: avoid; }
+#rent-report tr { break-inside: avoid; }
+#rent-report thead { display: table-header-group; }

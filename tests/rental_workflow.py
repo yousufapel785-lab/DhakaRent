@@ -6,6 +6,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 import secrets
+from shutil import which
+from subprocess import check_output
+from tempfile import TemporaryDirectory
 
 base_url = os.environ["DHAKARENT_TEST_URL"]
 if urlsplit(base_url).hostname not in ("localhost", "127.0.0.1", "::1"):
@@ -299,6 +302,10 @@ with sync_playwright() as pw:
     f.locator("textarea").fill("Please check the address")
     f.locator("button").click()
     login(owner)
+    visit("/PropertyOwner/Dashboard")
+    page.locator("main").get_by_role("link", name="Rent statements").click()
+    assert page.get_by_role("link", name="Listed on Browse properties").get_attribute("href").endswith("/Properties/Details/1")
+    assert page.locator("dt").filter(has_text="Active buildings").locator("..").locator("dd").inner_text() == "1"
     visit("/RentalDesk")
     page.get_by_text("Start a lease", exact=True).click()
 
@@ -317,12 +324,13 @@ with sync_playwright() as pw:
             "main"
         ).inner_text()
 
+    previous_month = today.replace(day=1) - timedelta(days=1)
     fill_form(
         "Start",
         dict(
             unitId="1",
             tenantEmail=tenant,
-            start=today.strftime("%Y-%m-01"),
+            start=previous_month.strftime("%Y-%m-01"),
             rent="18000",
             deposit="18000",
             dueDay="5",
@@ -377,10 +385,65 @@ with sync_playwright() as pw:
     )
     assert "21,500.00" in page.locator("main").inner_text()
     page.get_by_text("Record a received payment").click()
-    fill_form("Confirm", dict(amount="10000", reference="Cash receipt 100"))
+    fill_form("Confirm", dict(amount="10000", reference="Cash receipt 100 · ভাড়া"))
     assert "11,500.00" in page.locator("main").inner_text()
     assert "10000.00,11500.00" in page.request.get("/RentalDesk/Export").text()
+    page.get_by_text("Issue monthly invoice").click()
+    fill_form("Bill", dict(month=previous_month.strftime("%Y-%m"), water="0", gas="0", electricity="0", service="250"))
+    visit("/RentStatements")
+    assert page.locator("dt").filter(has_text="Occupied units").locator("..").locator("dd").inner_text() == "1"
+    assert page.get_by_role("link", name="Listed on Browse properties").count() == 0
+    form = page.locator("#statement-search")
+    form.get_by_label("Search by").select_option("Range")
+    form.get_by_label("Billing month / start month").fill(previous_month.strftime("%Y-%m"))
+    form.get_by_label("End month").fill(today.strftime("%Y-%m"))
+    form.get_by_label("Tenant name or exact email").fill(tenant)
+    form.get_by_label("Building", exact=True).select_option("1")
+    form.get_by_label("Unit", exact=True).select_option("1")
+    form.get_by_role("button", name="Show history").click()
+    report = page.locator("#rent-report")
+    assert report.locator("[data-statement-month]").count() == 2
+    totals = report.locator("[data-total]").inner_text()
+    assert all(amount in totals for amount in ["39,750.00", "10,000.00", "29,750.00"])
+    assert all(line in report.inner_text() for line in ["Water", "Gas", "Meter", "Service fee", "Shared building expense", "Cash receipt 100"])
+    with TemporaryDirectory() as tmp:
+        for button, filename in [(report.get_by_role("button", name="Download PDF", exact=True), "all"),
+                                 (report.get_by_role("button", name="Download month PDF").first, "month")]:
+            with page.expect_download() as result:
+                button.click()
+            path = Path(tmp) / (filename + ".pdf")
+            result.value.save_as(path)
+            assert path.read_bytes().startswith(b"%PDF-")
+            if which("pdftotext"):
+                rendered = check_output(["pdftotext", "-layout", str(path), "-"]).decode()
+                assert "Service fee" in rendered and "18,250.00" in rendered
+                assert ("Cash receipt 100" in rendered) == (filename == "all")
+                assert ("39,750.00" in rendered) == (filename == "all")
+    page.evaluate("window.print = () => { window.statementPrintRequested = true; }")
+    report.get_by_role("button", name="Print statement").click()
+    assert page.evaluate("window.statementPrintRequested")
+    page.emulate_media(media="print")
+    assert not form.is_visible() and not page.locator("header").is_visible()
+    assert report.locator("[data-invoice]").last.is_visible()
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "print.pdf"
+        page.pdf(path=path, prefer_css_page_size=True)
+        if which("pdftotext"):
+            printed = check_output(["pdftotext", "-layout", str(path), "-"]).decode()
+            assert all(s in printed for s in ["39,750.00", "Service fee", "Cash receipt 100"])
+            assert "Current inventory" not in printed
+    page.emulate_media(media="screen")
+    visit("/RentStatements?period=Year&year=" + str(today.year))
+    assert report.locator("[data-invoice]").count() == (2 if previous_month.year == today.year else 1)
+    visit("/RentStatements?period=Day&paymentDate=" + today.strftime("%Y-%m-%d"))
+    assert report.locator("[data-invoice]").count() == 1
+    assert "10,000.00" in report.locator("[data-total]").last.inner_text()
+    visit("/RentStatements?tenant=nobody-matches")
+    assert report.get_by_text("No issued invoices match this search.").is_visible()
+    visit("/RentStatements?period=Range&month=2025-12&endMonth=2025-01")
+    assert page.get_by_text("Choose a valid period.", exact=False).is_visible()
     login(tenant)
+    assert page.request.get("/RentStatements").status == 403
     assert page.request.get("/ViewingRequest/Create?propertyId=1").status == 404
     for history in ["/ViewingRequest", "/PropertyInquiry"]:
         visit(history)
@@ -468,3 +531,17 @@ with sync_playwright() as pw:
     print(
         "Owner listing with map, image, MP4, moderation, gallery, range playback, lease, itemized bill, partial payment, receipt, export and maintenance passed."
     )
+    page.get_by_role("button", name="Log out").click()
+    visit("/Account/Register")
+    page.locator("#FullName").fill("Independent owner")
+    page.locator("#Email").fill(f"other-owner-{secrets.token_hex(4)}@example.test")
+    page.locator("#Password").fill(password)
+    page.locator("#ConfirmPassword").fill(password)
+    page.locator("#RegistrationConsent").check()
+    page.locator("#AccountType").select_option("PropertyOwner")
+    page.locator("main button[type=submit]").click()
+    visit("/RentStatements")
+    assert "Garden Court" not in page.locator("main").inner_text()
+    assert page.request.get("/RentStatements?buildingId=1").status == 404
+    assert page.request.get("/RentStatements?unitId=1").status == 404
+    print("Owner inventory, date and tenant filters, monthly and combined PDFs, printing and owner isolation passed.")
