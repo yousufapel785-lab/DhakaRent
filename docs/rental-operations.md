@@ -23,6 +23,14 @@ Update-Database -Project DhakaRent.DataAccess -StartupProject DhakaRent.Web.UI
 
 For pre-existing duplicates the migration keeps a suspended listing first to respect a moderation hold, otherwise an approved listing, then a pending listing, then a rejected one. Ties keep the smallest listing ID. It marks the others inactive, retains their linked messages, requests and media, and records their previous status in AuditEvents. Unlinked legacy listings keep their existing status. Rolling back the index does not republish archived duplicates.
 
+## Owner rent statements
+
+Open **Rent statements** on the property owner dashboard. Expand a building to see each unit’s current occupancy, current tenant and agreed rent, or follow a vacant unit’s public listing. **Rent history** selects that unit. Current inventory is independent of the historical dates selected below it.
+
+Filter issued invoices by building, unit, tenant name or exact registered email. Choose one billing month, an inclusive month range or a calendar year. For receipts on a specific day, choose **Payment received on date**. The day uses Bangladesh time. This search shows the matching invoices, their balances and the amount received specifically on that day. Statements include ended leases and archived buildings.
+
+**Download PDF** exports the applied search, **Download month PDF** exports one month from those results, and **Print statement** opens the browser print dialog. Each invoice shows the rent, individual charges, dated confirmed payments and outstanding balance. Months without an issued invoice contribute nothing to the totals. Deposits are recorded on leases separately. PDF generation uses local pdfmake and Noto Sans Bengali assets in the browser.
+
 ## Reference requirements
 
 | Package requirements | Available workflow | Deployment or scope detail |
