@@ -1,5 +1,6 @@
 @model DhakaRent.Web.UI.ViewModels.RentAccountingPage
 @using DhakaRent.Entities.Models
+@inject DhakaRent.Web.UI.Services.SslCommerzGateway Gateway
 @{
     var admin = User.IsInRole("Admin");
     ViewData["Title"] = admin ? "Subscription payments" : "Rent accounting";
@@ -38,11 +39,25 @@ else
             <small lang="bn">বাটনে চাপলে ফ্রি ট্রায়াল শুরু হবে। এখন টাকা দিতে হবে না।</small>
         }
     </section>
+    @if (Gateway.Enabled && !Model.Pending)
+    {
+        <details class="card card-body mb-3"><summary>Pay ৳@OwnerSubscription.Price with SSLCOMMERZ @(Gateway.Sandbox ? "(sandbox test)" : "")</summary>
+            @if (Gateway.Sandbox) { <p>Test checkout only. Test payments do not activate paid access.</p> }
+            <p lang="bn">চেকআউটে আপনার নাম, ইমেইল, মোবাইল নম্বর ও বিলিং ঠিকানা যাবে। পেমেন্টের মাধ্যম পরের পাতায় বেছে নিন।</p>
+            <form asp-controller="SslPayment" asp-action="Start" method="post" class="desk-form">
+                <input type="hidden" name="checkoutId" value="@Guid.NewGuid()" />
+                <label>Mobile number<input name="phone" type="tel" autocomplete="tel" required /></label>
+                <label>Billing address<input name="address" maxlength="50" autocomplete="street-address" required /></label>
+                <label>City<input name="city" maxlength="50" autocomplete="address-level2" required /></label>
+                <button class="btn btn-primary">Continue to SSLCOMMERZ</button>
+            </form>
+        </details>
+    }
     @if (Model.Pending)
     { <p class="alert alert-info">Your payment is awaiting verification. Keep your bKash receipt. You do not need to pay again.</p> }
-    else if (Model.Recipient == null)
+    else if (Model.Recipient == null && !Gateway.Enabled)
     { <p>Merchant payments will open once the administrator sets up the bKash Merchant account.</p> }
-    else
+    else if (Model.Recipient != null)
     {
         <details class="card card-body mb-3"><summary>Pay ৳@OwnerSubscription.Price for 30 days</summary>
             <p class="mt-2 mb-1" lang="bn">আগেই টাকা দিয়ে থাকলে আবার পাঠাতে হবে না। সেই পেমেন্টের TrxID জমা দিন।</p>
@@ -70,10 +85,21 @@ else
     <article class="card card-body mb-3">
         <h3 class="h5">৳@p.Amount · @p.TransactionId</h3>
         @if (admin) { <p>@item.Name · @item.Email</p> }
-        <p class="mb-1">Merchant @p.Recipient.Number · Submitted @p.SubmittedUtc.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p>
+        <p class="mb-1">@(p.GatewaySandbox.HasValue ? (p.GatewaySandbox.Value ? "SSLCOMMERZ sandbox" : "SSLCOMMERZ") : $"Merchant {p.Recipient?.Number}") · Submitted @p.SubmittedUtc.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p>
         @if (p.ReviewedUtc is DateTime reviewed) { <p class="small mb-1">Reviewed @reviewed.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
         @if (p.Status == PaymentReview.Approved)
         { <p class="mb-0"><strong>Confirmed</strong> · Receipt #@p.Id · @p.PeriodStart?.ToString("dd MMM yyyy") through @p.PeriodEnd?.ToString("dd MMM yyyy")</p> }
+        else if (p.GatewaySandbox.HasValue)
+        {
+            <p>@(p.Status switch { PaymentReview.SandboxVerified => "Test payment verified", PaymentReview.OnHold => "On hold for gateway risk review", PaymentReview.Closed => "Checkout closed", _ => "Awaiting gateway confirmation" })</p>
+            @if (Gateway.Enabled && Gateway.Sandbox == p.GatewaySandbox && p.Status != PaymentReview.SandboxVerified)
+            {
+                @if (!admin && p.Status == PaymentReview.Checkout && Gateway.IsHostedUrl(p.CheckoutUrl))
+                { <a href="@p.CheckoutUrl">Resume checkout</a> }
+                <form asp-controller="SslPayment" asp-action="Check" method="post"><input type="hidden" name="id" value="@p.Id" />
+                    <button class="btn btn-outline-primary">Check payment status</button></form>
+            }
+        }
         else if (p.Status == PaymentReview.Rejected)
         { <p class="mb-0"><strong>Returned for correction</strong> · @p.Reason</p> }
         else {

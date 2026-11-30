@@ -65,7 +65,7 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
     [HttpPost, Authorize(Roles = "PropertyOwner")]
     public async Task<IActionResult> Trial()
     {
-        var plan = await PlanFor(Actor);
+        var plan = await db.AccountingPlanForAsync(Actor);
         if (plan.TrialThrough.HasValue) return Message("Your one-time trial has already been used.");
         plan.Extend(OwnerSubscription.Today);
         plan.TrialThrough = plan.AccessThrough;
@@ -97,7 +97,7 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
         var payment = await db.Set<AccountingPayment>().SingleOrDefaultAsync(p => p.Id == id);
         if (payment == null) return NotFound();
         if (payment.Status != PaymentReview.Pending) return Message("This payment has already been reviewed.");
-        var plan = await PlanFor(payment.OwnerId);
+        var plan = await db.AccountingPlanForAsync(payment.OwnerId);
         payment.PeriodStart = plan.Extend(OwnerSubscription.Today);
         payment.PeriodEnd = plan.AccessThrough;
         payment.Status = PaymentReview.Approved;
@@ -120,15 +120,6 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
         payment.ReviewedBy = Actor;
         payment.ReviewedUtc = DateTime.UtcNow;
         return await Save("Payment returned to the owner for correction.");
-    }
-
-    private async Task<OwnerSubscription> PlanFor(string ownerId)
-    {
-        var plan = await db.Set<OwnerSubscription>().FindAsync(ownerId);
-        if (plan != null) return plan;
-        plan = new OwnerSubscription { OwnerId = ownerId, Plan = "Rent accounting" };
-        db.Add(plan);
-        return plan;
     }
 
     private async Task<IActionResult> Save(string success)

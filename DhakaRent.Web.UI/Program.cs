@@ -81,6 +81,12 @@ builder.Services.AddHostedService<DhakaRent.Web.UI.Services.RentalSchedule>();
 builder.Services.AddScoped<IRentalOperations, RentalOperations>();
 builder.Services.AddControllersWithViews(options => options.Filters.Add<DhakaRent.Web.UI.Services.ConcurrencyFilter>());
 
+builder.Services.AddHttpClient<DhakaRent.Web.UI.Services.SslCommerzGateway>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 256_000;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+
 builder.Services.AddHttpClient("geocoding", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(5);

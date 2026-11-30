@@ -41,7 +41,7 @@ public class SubscriptionMonth
     [MaxLength(100)] public string? Reference { get; set; }
 }
 
-public enum PaymentReview { Pending = 0, Approved = 1, Rejected = 2 }
+public enum PaymentReview { Pending = 0, Approved = 1, Rejected = 2, Checkout = 3, SandboxVerified = 4, Closed = 5, OnHold = 6 }
 
 // Each submission keeps the recipient that was displayed when the owner paid.
 public class BillingRecipient
@@ -56,9 +56,12 @@ public class AccountingPayment
 {
     public int Id { get; set; }
     [MaxLength(450)] public string OwnerId { get; set; } = "";
-    public int RecipientId { get; set; }
-    public BillingRecipient Recipient { get; set; } = null!;
-    [MaxLength(10)] public string TransactionId { get; set; } = "";
+    public int? RecipientId { get; set; }
+    public BillingRecipient? Recipient { get; set; }
+    // Null identifies the existing manual bKash workflow.
+    public bool? GatewaySandbox { get; set; }
+    [MaxLength(2048)] public string? CheckoutUrl { get; set; }
+    [MaxLength(30)] public string TransactionId { get; set; } = "";
     public int Amount { get; set; } = OwnerSubscription.Price;
     public DateTime SubmittedUtc { get; set; }
     [ConcurrencyCheck] public PaymentReview Status { get; set; }
