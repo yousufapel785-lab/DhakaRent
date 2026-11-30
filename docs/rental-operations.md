@@ -42,7 +42,7 @@ Filter issued invoices by building, unit, tenant name or exact registered email.
 | FR-13 | Listing reports, reasoned moderation decisions, report resolution and privileged-action audit records | Report resolution and listing approval have separate actions. |
 | FR-15, FR-17 | Optional recurring base-rent invoices, in-app due, overdue, payment and lease-expiry notices, manual utility lines, metered electricity and equal allocation of building expenses | Enter both meter readings and the applicable tariff for the billing month. Allocate before issuing invoices. Any fractional cents are distributed in lease-ID order. Meter integrations and SMS delivery require separate services. |
 | FR-19 | Free inventory and listings, one opt-in 30-day accounting trial per owner, and verified ৳199 bKash Merchant payments for 30 days | Admin sets the merchant number and verifies each reference against the merchant record. Tenants use the site free. |
-| FR-16 | Manual rent and subscription collections | Live gateway checkout, webhook settlement and refunds need the chosen provider's API, merchant agreement, credentials and settlement policy. |
+| FR-16 | Manual rent receipts, bKash Merchant verification and optional SSLCOMMERZ hosted subscription checkout | Configure the provider account and public HTTPS callbacks for automated subscription verification. Tenant rent payments are recorded separately. |
 | FR-21 | Tenants can estimate monthly rent and compare a listing with the trained Dhaka model | The web server runs the embedded model and stores each result under the requesting tenant. [Demo and evaluation](../ml/rent/README.md) |
 | FR-24–25 | Internal document review | Official NID, tax and ownership checks require authorized providers and permission to process those records. |
 
@@ -66,3 +66,26 @@ dotnet ef database update --project DhakaRent.DataAccess --startup-project Dhaka
 After applying the SimpleRentAccounting migration, open **Subscription payments** as Admin and enter the real bKash Merchant number. Owners can list properties immediately. From **Rent accounting**, an owner can start the trial once or pay the merchant and submit the 10-character transaction ID. Admin checks the recipient, reference and actual ৳199 received in the merchant account, then confirms or returns the reference with a reason. Each confirmed payment extends coverage exactly once. A returned reference can be corrected and resubmitted without sending another payment if the transfer was valid.
 
 Coverage includes the displayed last day in Bangladesh. An early renewal begins the day after current coverage ends. A lapsed renewal starts on the approval day. Manual and automatic new invoices require active coverage. Automatic billing resumes for enabled leases from the current coverage period, skipping whole months in a lapse. Collecting old invoices, tenant receipts and historical statements continue. Previously confirmed calendar-month payments and unexpired trials carry forward through the latest covered date. Previous plan invoices remain available as read-only records.
+
+### Set up SSLCOMMERZ for the ৳199 subscription
+
+1. Apply all pending migrations on the same database as the web app. In Visual Studio’s Package Manager Console run `Update-Database -Project DhakaRent.DataAccess -StartupProject DhakaRent.Web.UI -Args '--environment Development'`.
+2. Create a sandbox store with SSLCOMMERZ. Open **Manage User Secrets** on **DhakaRent.Web.UI**. Merge the following section into your secrets, substituting the credentials from your sandbox merchant panel and the externally reachable HTTPS base URL of this app.
+
+   ```json
+   {
+     "SslCommerz": {
+       "Enabled": true,
+       "Mode": "Sandbox",
+       "StoreId": "YOUR_SANDBOX_STORE_ID",
+       "StorePassword": "YOUR_SANDBOX_STORE_PASSWORD",
+       "PublicBaseUrl": "https://YOUR-PUBLIC-TEST-HOST"
+     }
+   }
+   ```
+
+3. For local development, point a public HTTPS tunnel at the running test app. The bank cannot deliver IPN to localhost. The app sends `/SslPayment/Return` for browser returns and `/SslPayment/Notify` for IPN. If the merchant panel asks for an IPN URL, enter the full HTTPS URL ending in `/SslPayment/Notify`.
+4. Restart the app. Sign in as a Property Owner, open **Rent accounting**, select **Pay ৳199 with SSLCOMMERZ (sandbox test)** and complete the provider’s sandbox checkout. The history entry should become **Test payment verified**. Sandbox receipts stay out of confirmed income and do not extend subscription access.
+5. For live payments, use the production merchant agreement, live store credentials and public HTTPS deployment. Configure the same settings using the hosting platform’s secret store with `Mode` set to `Live`. Live verification checks the transaction reference, validation ID, BDT currency, full amount and provider risk flag. A verified payment grants one 30-day renewal, including when the IPN and browser return arrive independently. SSLCOMMERZ determines which payment methods appear for the store. The manual bKash option can still be used if configured.
+
+Owners and admins can use **Check payment status** when a return was interrupted. Keep the transaction reference for reconciliation if a checkout is on hold. Run the offline contract checks with `dotnet run --project tests/SubscriptionGateway`. [Official hosted checkout sample](https://github.com/sslcommerz/SSLCommerz-PHP) · [SSLCOMMERZ integration guide](https://developer.sslcommerz.com/doc/v4/index.html)

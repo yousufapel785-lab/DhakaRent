@@ -18,6 +18,15 @@ namespace DhakaRent.DataAccess.Context
         public IQueryable<OwnerSubscription> ActiveRentAccounting(DateOnly today) =>
             Set<OwnerSubscription>().Where(p => p.AccessFrom <= today && p.AccessThrough >= today);
 
+        public async Task<OwnerSubscription> AccountingPlanForAsync(string ownerId)
+        {
+            var plan = await Set<OwnerSubscription>().FindAsync(ownerId);
+            if (plan != null) return plan;
+            plan = new OwnerSubscription { OwnerId = ownerId, Plan = "Rent accounting" };
+            Add(plan);
+            return plan;
+        }
+
         // Business Entity DbSets
 
         public DbSet<Property> Properties { get; set; }
