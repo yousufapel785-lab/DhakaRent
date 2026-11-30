@@ -74,7 +74,8 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
                        where (admin || p.OwnerId == Actor) && activity >= startUtc && activity < endUtc &&
                            (string.IsNullOrEmpty(search) || p.TransactionId == search || u.NormalizedEmail == search)
                        select new PaymentHistoryItem(p, u.FullName, u.Email);
-        var rows = (await payments.ToListAsync()).Select(SubscriptionReportRow.FromPayment).ToList();
+        var items = await payments.ToListAsync();
+        var rows = items.Select(SubscriptionReportRow.FromPayment).ToList();
         var legacy = await (from m in db.Set<SubscriptionMonth>().AsNoTracking()
                             join u in db.Users on m.OwnerId equals u.Id
                             where (admin || m.OwnerId == Actor) && m.ConfirmedUtc >= startUtc && m.ConfirmedUtc < endUtc &&
@@ -89,8 +90,15 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
                 "Previous plan · " + invoice.Plan, "Confirmed", invoice.Fee, true, null, invoice.ConfirmedUtc,
                 start, new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month))));
         }
+        var ownerIds = items.Select(i => i.Payment.OwnerId).Concat(legacy.Select(i => i.m.OwnerId)).Distinct().ToArray();
+        var owners = await (from u in db.Users
+                            where admin ? ownerIds.Contains(u.Id) : u.Id == Actor
+                            join plan in db.Set<OwnerSubscription>() on u.Id equals plan.OwnerId into plans
+                            from plan in plans.DefaultIfEmpty()
+                            orderby u.FullName, u.Id
+                            select new OwnerCoverage(u.FullName, u.Email, plan.AccessFrom, plan.AccessThrough)).ToListAsync();
         return View(new SubscriptionReport(fromMonth, toMonth, search,
-            rows.OrderByDescending(r => r.ActivityDhaka).ThenBy(r => r.Reference).ToList()));
+            rows.OrderByDescending(r => r.ActivityDhaka).ThenBy(r => r.Reference).ToList()) { Owners = owners });
     }
 
     [HttpPost, Authorize(Roles = "Admin")]

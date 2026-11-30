@@ -45,6 +45,8 @@
         else if (User.IsInRole("PropertyOwner")) { Parent("My listings", "PropertyOwner", "Dashboard"); }
         else if (User.IsInRole("Tenant")) { Parent("My dashboard", "Tenant", "Dashboard"); }
     }
+    if (controller == "Tenant" && action == "RentalHistory")
+        Parent("My dashboard", "Tenant", "Dashboard");
     if (controller == "Subscriptions" && action == "Report")
         Parent("Payment history", "Subscriptions");
     if (controller == "RentEstimate")

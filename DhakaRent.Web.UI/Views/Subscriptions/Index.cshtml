@@ -4,7 +4,6 @@
 @{
     var admin = User.IsInRole("Admin");
     ViewData["Title"] = admin ? "Subscription payments" : "Rent accounting";
-    var active = Model.Access?.AccessThrough >= OwnerSubscription.Today && Model.Access.AccessFrom <= OwnerSubscription.Today;
 }
 <h1>@ViewData["Title"]</h1>
 <partial name="_SuccessMessage" />
@@ -26,12 +25,11 @@ else
     <section class="card card-body mb-3">
         <h2 class="h4">Rent accounting · ৳@OwnerSubscription.Price for @OwnerSubscription.Days days</h2>
         <p lang="bn">বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি। সব ভবনের নতুন ভাড়া ও সার্ভিস বিল তৈরি করতে ৩০ দিনের জন্য ১৯৯ টাকা। মেয়াদ থাকতেই নবায়ন করলে শেষ দিনের পর আরও ৩০ দিন যোগ হয়। টাকা স্বয়ংক্রিয়ভাবে কাটে না।</p>
-        @if (active)
-        {
-            <p><strong>Active through @Model.Access!.AccessThrough?.ToString("dd MMM yyyy")</strong> (Dhaka time)</p>
-        }
-        else if (Model.Access?.AccessThrough is DateOnly expired)
-        { <p>Accounting expired on @expired.ToString("dd MMM yyyy"). You can still collect outstanding bills and download previous statements.</p> }
+        <p><strong>@DhakaRent.Web.UI.ViewModels.OwnerCoverage.Describe(Model.Access?.AccessFrom, Model.Access?.AccessThrough, OwnerSubscription.Today)</strong></p>
+        @if (Model.Access?.AccessThrough < OwnerSubscription.Today)
+        { <p>You can still collect outstanding bills and download previous statements.</p> }
+        @if (Model.Access?.TrialThrough is DateOnly trial && trial >= OwnerSubscription.Today)
+        { <p>Free trial through @trial.ToString("dd MMM yyyy").</p> }
         <div class="d-flex gap-3"><a asp-controller="RentalDesk" asp-action="Index">Leases and billing</a><a asp-controller="RentStatements" asp-action="Index">Rent statements</a></div>
         @if (Model.Access?.TrialThrough == null)
         {

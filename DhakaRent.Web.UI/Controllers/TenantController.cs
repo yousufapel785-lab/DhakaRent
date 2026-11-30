@@ -1,16 +1,33 @@
-﻿
+using System.Security.Claims;
+using DhakaRent.DataAccess.Context;
+using DhakaRent.Web.UI.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
-namespace DhakaRent.Web.UI.Controllers
+namespace DhakaRent.Web.UI.Controllers;
+
+[Authorize(Roles = "Tenant")]
+public class TenantController(ApplicationDbContext db) : Controller
 {
-    [Authorize(Roles = "Tenant")]
-    public class TenantController : Controller
+    [HttpGet]
+    public IActionResult Dashboard() => View();
+
+    [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> RentalHistory(CancellationToken cancellationToken)
     {
-        [HttpGet]
-        public IActionResult Dashboard()
-        {
-            return View();
-        }
+        var tenantId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var stays = await (from lease in db.Leases.AsNoTracking()
+                           let floor = lease.Unit.Floor
+                           let building = floor.Building
+                           join person in db.Users on building.OwnerId equals person.Id into owners
+                           from owner in owners.DefaultIfEmpty()
+                           where lease.TenantId == tenantId
+                           orderby lease.StartDate descending, lease.Id descending
+                           select new TenantRentalStay(building.Name, building.Address, building.Area,
+                               floor.FloorNumber, floor.Label, lease.Unit.UnitNumber,
+                               owner == null ? null : owner.FullName, lease.StartDate, lease.EndDate,
+                               lease.AgreedUntil, lease.MonthlyRent)).ToListAsync(cancellationToken);
+        return View(stays);
     }
 }

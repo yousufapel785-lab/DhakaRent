@@ -459,6 +459,12 @@ with sync_playwright() as pw:
     visit("/RentStatements?period=Range&month=2025-12&endMonth=2025-01")
     assert page.get_by_text("Choose a valid period.", exact=False).is_visible()
     login(tenant)
+    visit("/Tenant/Dashboard")
+    page.locator('main a[href="/Tenant/RentalHistory"]').click()
+    current_home = page.get_by_role("heading", name="Current home", exact=True).locator("..")
+    stay_days = (today.date() - previous_month.date().replace(day=1)).days + 1
+    for label in ["Garden Court", "Test PropertyOwner", "18,000.00", f"{stay_days} days including today"]:
+        assert label in current_home.inner_text()
     assert page.request.get("/RentStatements").status == 403
     assert page.request.get("/ViewingRequest/Create?propertyId=1").status == 404
     for history in ["/ViewingRequest", "/PropertyInquiry"]:
@@ -548,6 +554,15 @@ with sync_playwright() as pw:
         page.locator("#" + key).fill(value)
     page.locator("main button[type=submit]").click()
     assert "Second building" in page.locator("main").inner_text()
+    assert page.request.get("/Tenant/RentalHistory").status == 403
+    visit("/RentalDesk")
+    page.get_by_text("Record move-out", exact=True).click()
+    fill_form("End", dict(end=today.strftime("%Y-%m-%d")))
+    login(tenant)
+    visit("/Tenant/RentalHistory")
+    assert "No current lease" in page.locator("main").inner_text()
+    history = page.get_by_role("heading", name="Past homes", exact=True).locator("..")
+    assert "Garden Court" in history.inner_text() and f"{stay_days} days including move-out day" in history.inner_text()
     page.get_by_role("button", name="Log out").click()
     visit("/Account/Register")
     page.locator("#FullName").fill("Independent tenant")
@@ -556,6 +571,9 @@ with sync_playwright() as pw:
     page.locator("#ConfirmPassword").fill(password)
     page.locator("#RegistrationConsent").check()
     page.locator("main button[type=submit]").click()
+    visit("/Tenant/RentalHistory?tenantId=1")
+    assert "Garden Court" not in page.locator("main").inner_text()
+    assert "No completed tenancies yet." in page.locator("main").inner_text()
     assert page.request.get("/Subscriptions").status == 403
     assert page.request.get(estimate_url).status == 404
     assert page.request.get("/RentEstimate?listingId=1").status == 404

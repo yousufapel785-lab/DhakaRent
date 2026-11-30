@@ -110,6 +110,12 @@ var mine = await Report(false);
 Expect(mine.Rows.Count == 3 && mine.Rows.Where(r => r.Confirmed).Sum(r => r.Amount) == OwnerSubscription.Price + 99 &&
     mine.Rows.Single(r => r.Reference == live.TransactionId).PeriodEnd == live.PeriodEnd &&
     mine.Rows.Single(r => r.Reference == "ARCH-2").PeriodEnd == new DateOnly(2026, 1, 31), "Wrong owner, reporting month, coverage or confirmed amount.");
+Expect(mine.Rows.Single(r => r.Reference == sandbox.TransactionId).PaidCoverage.Contains("0 paid days") &&
+    mine.Rows.Single(r => r.Reference == live.TransactionId).PaidCoverage.Contains("(30 days)") &&
+    mine.Owners.Single().Through == renewed.PeriodEnd, "Current plan and per-payment coverage must remain distinct.");
+Expect((await Report(true, "another@example.test")).Owners.Single().Name == "Another owner" &&
+    OwnerCoverage.Describe(OwnerSubscription.Today, OwnerSubscription.Today, OwnerSubscription.Today).Contains("1 day left"),
+    "Owner scope or inclusive last day is incorrect.");
 Expect((await Report(true)).Rows.Count == 4 && (await Report(true, "another@example.test")).Rows.Count == 1 &&
     (await Report(false, "another@example.test")).Rows.Count == 0, "Report scope failed.");
 Console.WriteLine("Hosted checkout, validation, reconciliation, sandbox isolation, risk holds, cancellation, status feedback, early renewal, report scope and monthly totals passed.");

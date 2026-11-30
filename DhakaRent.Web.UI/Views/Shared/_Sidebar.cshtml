@@ -26,6 +26,7 @@
     if (User.IsInRole("Tenant"))
     {
         workspace.Add(("My dashboard", "Tenant", "Dashboard", "layout-dashboard"));
+        workspace.Add(("My rental history", "Tenant", "RentalHistory", "house"));
         workspace.Add(("AI rent estimate", "RentEstimate", "Index", "house"));
         workspace.Add(("My wishlist", "SavedProperty", "Index", "heart"));
         workspace.Add(("My inquiries", "PropertyInquiry", "Index", "message-circle"));
@@ -63,6 +64,7 @@
             @foreach (var link in workspace)
             {
                 var current = link.Controller == "Admin" ? controller == "Admin" && (link.Action == "Dashboard") == (action == "Dashboard")
+                    : link.Controller == "Tenant" ? controller == "Tenant" && link.Action == action
                     : link.Controller == "Building" ? controller is "Building" or "Floor" or "RentalUnit" : controller == link.Controller;
                 <a asp-controller="@link.Controller" asp-action="@link.Action" aria-current="@(current ? "location" : null)">
                     <img src="@Url.Content($"~/icons/{link.Icon}.svg")" alt="" />@link.Name
