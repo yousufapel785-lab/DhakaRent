@@ -8,6 +8,8 @@ using DhakaRent.Web.UI.Controllers;
 using DhakaRent.Web.UI.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using DhakaRent.Web.UI.ViewModels;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -30,6 +32,7 @@ using var http = new HttpClient(handler);
 var gateway = new SslCommerzGateway(http, config);
 SslPaymentController TestController() => new(db, gateway)
 {
+    TempData = new TempDataDictionary(new DefaultHttpContext(), new TestMessages()),
     ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext
     {
         User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "owner")], "test"))
@@ -66,15 +69,50 @@ await controller.Notify(live.TransactionId, "receipt");
 Expect(live.Status == PaymentReview.OnHold && !await db.Set<OwnerSubscription>().AnyAsync(), "Risk hold missing.");
 handler.Scenario = "ok";
 await controller.Check(live.Id);
+Expect(controller.TempData["SuccessMessage"] is string checkedText && checkedText.Contains(live.TransactionId) &&
+    checkedText.Contains("Confirmed"), "Owner must see the checked reference and verification result.");
 await controller.Return(live.TransactionId, "receipt");
 await controller.Notify(live.TransactionId, "receipt");
 var plan = await db.Set<OwnerSubscription>().SingleAsync();
 Expect(live.Status == PaymentReview.Approved && plan.AccessThrough == OwnerSubscription.Today.AddDays(29), "Incorrect or duplicate credit.");
 var unpaid = await Start();
+handler.Scenario = "offline";
+await controller.Check(unpaid.Id);
+Expect(controller.TempData["PlanError"] is string outage && outage.Contains(unpaid.TransactionId) &&
+    outage.Contains("Could not reach") && unpaid.Status == PaymentReview.Checkout, "Missing gateway outage feedback.");
 handler.Scenario = "cancelled";
 await controller.Return(unpaid.TransactionId, null);
 Expect(unpaid.Status == PaymentReview.Closed && plan.AccessThrough == live.PeriodEnd, "Cancelled checkout credited.");
-Console.WriteLine("Hosted checkout, validation, reconciliation, sandbox isolation, risk holds, cancellation and replay checks passed.");
+var renewed = await Start();
+handler.Scenario = "ok";
+await controller.Check(renewed.Id);
+Expect(renewed.PeriodStart == live.PeriodEnd!.Value.AddDays(1) && renewed.PeriodEnd == plan.AccessThrough &&
+    plan.AccessThrough == OwnerSubscription.Today.AddDays(59), "An early renewal must add a full 30 days once.");
+var febStart = new DateTime(2026, 1, 31, 18, 0, 0, DateTimeKind.Utc);
+db.Users.Add(new ApplicationUser { Id = "other", FullName = "Another owner", Email = "another@example.test", NormalizedEmail = "ANOTHER@EXAMPLE.TEST" });
+live.ReviewedUtc = febStart;
+sandbox.ReviewedUtc = febStart.AddDays(1);
+renewed.ReviewedUtc = febStart.AddSeconds(-1);
+unpaid.ReviewedUtc = febStart.AddMonths(1);
+db.Add(new SubscriptionMonth { OwnerId = "owner", Month = new DateOnly(2026, 1, 1), Plan = "Legacy", Fee = 99,
+    Reference = "ARCH-2", ConfirmedUtc = febStart.AddMinutes(5) });
+db.Add(new AccountingPayment { OwnerId = "other", TransactionId = "other-ref", Status = PaymentReview.Checkout,
+    GatewaySandbox = false, SubmittedUtc = febStart });
+await db.SaveChangesAsync();
+async Task<SubscriptionReport> Report(bool admin, string? search = null)
+{
+    var claims = new[] { new Claim(ClaimTypes.NameIdentifier, "owner"), new Claim(ClaimTypes.Role, admin ? "Admin" : "PropertyOwner") };
+    var action = new SubscriptionsController(db) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext
+        { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")) } } };
+    return (SubscriptionReport)((ViewResult)await action.Report("2026-02", "2026-02", search)).Model!;
+}
+var mine = await Report(false);
+Expect(mine.Rows.Count == 3 && mine.Rows.Where(r => r.Confirmed).Sum(r => r.Amount) == OwnerSubscription.Price + 99 &&
+    mine.Rows.Single(r => r.Reference == live.TransactionId).PeriodEnd == live.PeriodEnd &&
+    mine.Rows.Single(r => r.Reference == "ARCH-2").PeriodEnd == new DateOnly(2026, 1, 31), "Wrong owner, reporting month, coverage or confirmed amount.");
+Expect((await Report(true)).Rows.Count == 4 && (await Report(true, "another@example.test")).Rows.Count == 1 &&
+    (await Report(false, "another@example.test")).Rows.Count == 0, "Report scope failed.");
+Console.WriteLine("Hosted checkout, validation, reconciliation, sandbox isolation, risk holds, cancellation, status feedback, early renewal, report scope and monthly totals passed.");
 
 sealed class FixtureProvider : HttpMessageHandler
 {
@@ -83,6 +121,7 @@ sealed class FixtureProvider : HttpMessageHandler
     private string reference = "";
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
+        if (Scenario == "offline") return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         var uri = request.RequestUri!;
         object payload;
         if (uri.AbsolutePath == "/gwprocess/v4/api.php")
@@ -103,4 +142,11 @@ sealed class FixtureProvider : HttpMessageHandler
         else throw new Exception("Unexpected provider endpoint.");
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(payload, options: new System.Text.Json.JsonSerializerOptions()) };
     }
+}
+
+
+sealed class TestMessages : ITempDataProvider
+{
+    public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+    public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
 }

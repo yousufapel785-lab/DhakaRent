@@ -78,12 +78,28 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
         Callback(reference, validationId, false);
 
     [HttpPost, Authorize(Roles = "PropertyOwner,Admin")]
-    public async Task<IActionResult> Check(int id)
+    public async Task<IActionResult> Check(int id, int page = 1, string? search = null)
     {
         var payment = await db.Set<AccountingPayment>().SingleOrDefaultAsync(p => p.Id == id && p.GatewaySandbox != null &&
             (User.IsInRole("Admin") || p.OwnerId == Actor));
         if (payment == null) return NotFound();
-        return await Settle(payment, null) ? History() : History("Payment is not yet verified. If you paid, keep your receipt and check again.");
+        var outcome = await Settle(payment, null);
+        // A callback can settle the same reference while the status request is running.
+        await db.Entry(payment).ReloadAsync();
+        var message = payment.Status switch
+        {
+            PaymentReview.Approved => $"Confirmed. Paid coverage is {payment.PeriodStart:dd MMM yyyy} through {payment.PeriodEnd:dd MMM yyyy}.",
+            PaymentReview.SandboxVerified => "Test payment verified. Sandbox payments do not extend paid access.",
+            _ when outcome == Settlement.Unavailable => "Could not reach the payment verification service. Keep your receipt and check again.",
+            _ when outcome == Settlement.Disabled => "The matching gateway store is not enabled. Ask the administrator to check the payment settings.",
+            _ when outcome == Settlement.Unconfirmed => "Payment could not yet be verified. If you paid, keep your receipt and check again before paying.",
+            PaymentReview.OnHold => "Payment is on hold for risk review. Contact support with this reference.",
+            PaymentReview.Closed => "Checkout closed without a verified payment.",
+            _ => "Verification is pending. Keep your receipt and check again."
+        };
+        TempData[payment.Status is PaymentReview.Approved or PaymentReview.SandboxVerified ? "SuccessMessage" : "PlanError"] =
+            $"{payment.TransactionId} · {message}";
+        return RedirectToAction("Index", "Subscriptions", new { page, search });
     }
 
     private async Task<IActionResult> Callback(string? reference, string? validationId, bool notification)
@@ -92,17 +108,21 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
         var payment = await db.Set<AccountingPayment>().SingleOrDefaultAsync(p => p.TransactionId == reference && p.GatewaySandbox != null);
         if (payment == null) return NotFound();
         var settled = await Settle(payment, validationId);
-        return notification ? (settled ? Ok() : StatusCode(503)) : History();
+        return notification ? (settled == Settlement.Recorded ? Ok() : StatusCode(503)) : History();
     }
 
-    private async Task<bool> Settle(AccountingPayment payment, string? validationId)
+    private enum Settlement { Recorded, Unconfirmed, Unavailable, Disabled }
+
+    private async Task<Settlement> Settle(AccountingPayment payment, string? validationId)
     {
-        if (payment.Status is PaymentReview.Approved or PaymentReview.SandboxVerified) return true;
-        if (!gateway.Enabled || payment.GatewaySandbox != gateway.Sandbox) return false;
+        if (payment.Status is PaymentReview.Approved or PaymentReview.SandboxVerified) return Settlement.Recorded;
+        if (!gateway.Enabled || payment.GatewaySandbox != gateway.Sandbox) return Settlement.Disabled;
         GatewayResult result;
         try { result = await gateway.VerifyAsync(payment, validationId); }
-        catch (Exception e) when (ProviderUnavailable(e)) { return false; }
-        if (result == GatewayResult.Unconfirmed) return false;
+        catch (Exception e) when (ProviderUnavailable(e)) { return Settlement.Unavailable; }
+        if (result == GatewayResult.Unconfirmed) return Settlement.Unconfirmed;
+        if ((result == GatewayResult.Closed && payment.Status == PaymentReview.Closed) ||
+            (result == GatewayResult.Review && payment.Status == PaymentReview.OnHold)) return Settlement.Recorded;
         if (result == GatewayResult.Paid && !gateway.Sandbox)
         {
             var plan = await db.AccountingPlanForAsync(payment.OwnerId);
@@ -124,9 +144,9 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
             // A concurrent IPN, return, trial or renewal may have won the update.
             // Another callback or the status button can retry an uncommitted settlement.
             return await db.Set<AccountingPayment>().AsNoTracking().AnyAsync(p => p.Id == payment.Id &&
-                (p.Status == PaymentReview.Approved || p.Status == PaymentReview.SandboxVerified));
+                (p.Status == PaymentReview.Approved || p.Status == PaymentReview.SandboxVerified)) ? Settlement.Recorded : Settlement.Unconfirmed;
         }
-        return true;
+        return Settlement.Recorded;
     }
 
     private static bool ProviderUnavailable(Exception error) =>

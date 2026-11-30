@@ -25,7 +25,7 @@ else
 {
     <section class="card card-body mb-3">
         <h2 class="h4">Rent accounting · ৳@OwnerSubscription.Price for @OwnerSubscription.Days days</h2>
-        <p lang="bn">বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি। সব ভবনের নতুন ভাড়া ও সার্ভিস বিল তৈরি করতে ৩০ দিনের জন্য ১৯৯ টাকা।</p>
+        <p lang="bn">বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি। সব ভবনের নতুন ভাড়া ও সার্ভিস বিল তৈরি করতে ৩০ দিনের জন্য ১৯৯ টাকা। মেয়াদ থাকতেই নবায়ন করলে শেষ দিনের পর আরও ৩০ দিন যোগ হয়। টাকা স্বয়ংক্রিয়ভাবে কাটে না।</p>
         @if (active)
         {
             <p><strong>Active through @Model.Access!.AccessThrough?.ToString("dd MMM yyyy")</strong> (Dhaka time)</p>
@@ -75,6 +75,7 @@ else
     }
 }
 <h2 class="h4">Payment history</h2>
+<p><a asp-action="Report" asp-route-search="@Model.Search">Subscription report &amp; PDF</a></p>
 @if (admin) {
     <form method="get" class="desk-form"><label>Owner email or transaction ID<input name="search" maxlength="256" value="@Model.Search" /></label><button class="btn btn-outline-primary">Search payments</button><a asp-action="Index">Show all</a></form>
 }
@@ -96,8 +97,9 @@ else
             {
                 @if (!admin && p.Status == PaymentReview.Checkout && Gateway.IsHostedUrl(p.CheckoutUrl))
                 { <a href="@p.CheckoutUrl">Resume checkout</a> }
-                <form asp-controller="SslPayment" asp-action="Check" method="post"><input type="hidden" name="id" value="@p.Id" />
-                    <button class="btn btn-outline-primary">Check payment status</button></form>
+                <form asp-controller="SslPayment" asp-action="Check" method="post" data-check-payment><input type="hidden" name="id" value="@p.Id" />
+                    <input type="hidden" name="page" value="@Model.Page" /><input type="hidden" name="search" value="@Model.Search" />
+                    <button class="btn btn-outline-primary">Check payment status</button><span class="ms-2" role="status"></span></form>
             }
         }
         else if (p.Status == PaymentReview.Rejected)
@@ -130,3 +132,5 @@ else
         <p>@m.Email · @m.Month.ToString("MMM yyyy") · @m.Plan · ৳@m.Fee.ToString("N2") · @(m.ConfirmedUtc.HasValue ? "Confirmed" : "Archived, no payment requested") @m.Reference</p>
     }
 }
+
+@section Scripts { <script defer src="~/js/payment-check.js" asp-append-version="true"></script> }
