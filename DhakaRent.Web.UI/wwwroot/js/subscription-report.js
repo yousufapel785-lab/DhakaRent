@@ -11,6 +11,11 @@ reportButton.addEventListener('click', async () => {
             text('[data-heading]'), text('[data-scope]'), text('[data-note]'),
             { text: text('[data-total]'), bold: true }
         ];
+        const renewals = report.querySelector('[data-renewals]');
+        if (renewals) {
+            content.push({ text: renewals.querySelector('h3').textContent, bold: true, margin: [0, 10, 0, 4] });
+            for (const owner of renewals.querySelectorAll('p')) content.push(owner.innerText.trim());
+        }
         for (const month of report.querySelectorAll('[data-month]')) {
             const body = Array.from(month.querySelector('table').rows, (row, i) =>
                 Array.from(row.cells, cell => ({ text: cell.innerText.trim(), bold: i === 0 })));

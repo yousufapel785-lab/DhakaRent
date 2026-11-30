@@ -1,0 +1,40 @@
+@model IReadOnlyList<DhakaRent.Web.UI.ViewModels.TenantRentalStay>
+@{
+    ViewData["Title"] = "My rental history";
+    var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(6));
+}
+<h1>My rental history</h1>
+@foreach (var current in new[] { true, false })
+{
+    var stays = Model.Where(s => (s.MoveOut == null) == current).ToList();
+    <section class="mb-4">
+        <h2 class="h4">@(current ? "Current home" : "Past homes")</h2>
+        @if (stays.Count == 0)
+        {
+            <p>@(current ? "No current lease. Your home appears here when the property owner records a lease using your registered tenant email." : "No completed tenancies yet.")</p>
+        }
+        @foreach (var stay in stays)
+        {
+            var days = stay.DaysOccupied(today);
+            <article class="card card-body mb-3">
+                <h3 class="h5">@stay.Building · Unit @stay.Unit</h3>
+                <p>@stay.Address · @stay.Area · Floor @stay.Floor @(!string.IsNullOrWhiteSpace(stay.FloorLabel) ? $"({stay.FloorLabel})" : "")</p>
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Property owner</dt><dd class="col-sm-8">@(string.IsNullOrWhiteSpace(stay.Owner) ? "Owner details unavailable" : stay.Owner)</dd>
+                    <dt class="col-sm-4">Move-in</dt><dd class="col-sm-8">@stay.Start.ToString("dd MMM yyyy")</dd>
+                    @if (stay.MoveOut is DateOnly end)
+                    {
+                        <dt class="col-sm-4">Move-out</dt><dd class="col-sm-8">@end.ToString("dd MMM yyyy")</dd>
+                    }
+                    else if (stay.AgreedUntil is DateOnly agreed)
+                    {
+                        <dt class="col-sm-4">Agreed through</dt><dd class="col-sm-8">@agreed.ToString("dd MMM yyyy")</dd>
+                    }
+                    <dt class="col-sm-4">Length of stay</dt><dd class="col-sm-8">@days @(days == 1 ? "day" : "days") @(current ? "including today" : "including move-out day")</dd>
+                    <dt class="col-sm-4">Monthly rent</dt><dd class="col-sm-8">৳@stay.MonthlyRent.ToString("N2")</dd>
+                </dl>
+            </article>
+        }
+    </section>
+}
+<a asp-controller="RentalDesk" asp-action="Index">View leases and billing</a>
