@@ -1,0 +1,55 @@
+@model DhakaRent.Web.UI.ViewModels.SubscriptionReport
+@{
+    ViewData["Title"] = "Subscription report";
+    var admin = User.IsInRole("Admin");
+    string DateTimeLabel(DateTime? utc) => utc?.AddHours(6).ToString("dd MMM yyyy, HH:mm") ?? "—";
+}
+<h1>Subscription report</h1>
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+<form method="get" class="desk-form mb-3">
+    <label>From month<input type="month" name="fromMonth" value="@Model.FromMonth" required /></label>
+    <label>Through month<input type="month" name="toMonth" value="@Model.ToMonth" required /></label>
+    <label>@(admin ? "Owner email or transaction ID" : "Transaction ID")<input name="search" value="@Model.Search" maxlength="256" /></label>
+    <button class="btn btn-primary">View report</button>
+</form>
+@if (ViewData.ModelState.IsValid)
+{
+    <section id="subscription-report" data-font-root="@Url.Content("~/lib/rent-statement/")" data-from="@Model.FromMonth" data-to="@Model.ToMonth">
+        <h2 class="h4" data-heading>Subscription payments · @Model.FromMonth to @Model.ToMonth</h2>
+        <p data-scope>@(admin ? "All property owners" : "My payments") @(!string.IsNullOrEmpty(Model.Search) ? "· " + Model.Search : "")</p>
+        <p data-note>Dates use Dhaka time. Payments appear in the month reviewed, or the month submitted while awaiting review. Coverage dates include the last day.</p>
+        <p data-total><strong>Confirmed payments · ৳@Model.Rows.Where(r => r.Confirmed).Sum(r => r.Amount).ToString("N2")</strong> · @Model.Rows.Count records</p>
+        @if (Model.Rows.Count == 0) { <p>No transactions match these filters.</p> }
+        else
+        {
+            <button type="button" class="btn btn-outline-primary mb-3" id="subscription-pdf">Download PDF</button>
+            <span role="status" id="pdf-status"></span>
+            @foreach (var month in Model.Rows.GroupBy(r => r.ActivityDhaka.ToString("MMMM yyyy")))
+            {
+                <section class="mb-4" data-month>
+                    <h3 class="h5">@month.Key · Confirmed ৳@month.Where(r => r.Confirmed).Sum(r => r.Amount).ToString("N2")</h3>
+                    <div class="table-responsive"><table class="table table-sm">
+                        <thead><tr><th>Owner / transaction</th><th>Method / status</th><th>Submitted / reviewed (Dhaka)</th><th>Paid coverage</th><th>Amount</th></tr></thead>
+                        <tbody>
+                        @foreach (var row in month)
+                        {
+                            <tr><td><div>@row.Owner</div><div>@row.Email</div><div>@row.Reference</div></td>
+                                <td><div>@row.Method</div><div>@row.Status</div></td>
+                                <td><div>@DateTimeLabel(row.SubmittedUtc)</div><div>@DateTimeLabel(row.ReviewedUtc)</div></td>
+                                <td>@(row.PeriodStart.HasValue && row.PeriodEnd.HasValue ? $"{row.PeriodStart:dd MMM yyyy} – {row.PeriodEnd:dd MMM yyyy}" : "—")</td>
+                                <td>৳@row.Amount.ToString("N2")</td></tr>
+                        }
+                        </tbody>
+                    </table></div>
+                </section>
+            }
+        }
+    </section>
+}
+@section Scripts {
+    @if (Model.Rows.Count > 0)
+    {
+        <script defer src="~/lib/rent-statement/pdfmake-0.2.23.min.js"></script>
+        <script defer src="~/js/subscription-report.js" asp-append-version="true"></script>
+    }
+}

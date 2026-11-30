@@ -89,3 +89,10 @@ Coverage includes the displayed last day in Bangladesh. An early renewal begins 
 5. For live payments, use the production merchant agreement, live store credentials and public HTTPS deployment. Configure the same settings using the hosting platform’s secret store with `Mode` set to `Live`. Live verification checks the transaction reference, validation ID, BDT currency, full amount and provider risk flag. A verified payment grants one 30-day renewal, including when the IPN and browser return arrive independently. SSLCOMMERZ determines which payment methods appear for the store. The manual bKash option can still be used if configured.
 
 Owners and admins can use **Check payment status** when a return was interrupted. Keep the transaction reference for reconciliation if a checkout is on hold. Run the offline contract checks with `dotnet run --project tests/SubscriptionGateway`. [Official hosted checkout sample](https://github.com/sslcommerz/SSLCommerz-PHP) · [SSLCOMMERZ integration guide](https://developer.sslcommerz.com/doc/v4/index.html)
+
+
+### Subscription history and PDF reports
+
+Open **Subscription payments** (Admin) or **Rent accounting** (Property Owner). **Check payment status** contacts the gateway from the web server and displays the result next to the transaction reference in a status message. This check can run on localhost even when a public callback is interrupted. Keep the same transaction reference if a payment is still unverified.
+
+Under **Payment history**, open **Subscription report & PDF**. Select the same month for a monthly statement, or January through December for a full year. Admin can search by owner email or reference. Each owner sees only their own transactions. **Download PDF** includes every matching transaction, each month’s confirmed amount, and the start and inclusive end dates of paid coverage. The report groups by the review date in Dhaka time and uses submission time for unreviewed transactions. Confirmed legacy plan invoices appear with their original calendar-month coverage. Sandbox, pending, held, closed and returned payments contribute zero to the confirmed total.

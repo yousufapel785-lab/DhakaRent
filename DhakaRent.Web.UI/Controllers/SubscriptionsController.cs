@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using DhakaRent.DataAccess.Context;
@@ -48,6 +49,48 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
             select new PreviousInvoice(u.Email, m.Month, m.Plan, m.Fee, m.ConfirmedUtc, m.Reference)).ToListAsync() : [];
         return View(new RentAccountingPage(access, recipient, waiting > 0, rows.Take(pageSize).ToList(),
             page, rows.Count > pageSize, search, waiting, totals?.All ?? 0, totals?.ThisMonth ?? 0, previous));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Report(string? fromMonth, string? toMonth, string? search)
+    {
+        fromMonth ??= OwnerSubscription.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        toMonth ??= fromMonth;
+        var format = CultureInfo.InvariantCulture;
+        if (!DateOnly.TryParseExact(fromMonth + "-01", "yyyy-MM-dd", format, DateTimeStyles.None, out var first) ||
+            !DateOnly.TryParseExact(toMonth + "-01", "yyyy-MM-dd", format, DateTimeStyles.None, out var last) ||
+            first <= DateOnly.MinValue || last >= new DateOnly(9999, 12, 1) || first > last || search?.Length > 256)
+        {
+            ModelState.AddModelError("", "Choose a valid month range with the end on or after the start, and use up to 256 search characters.");
+            return View(new SubscriptionReport(fromMonth, toMonth, search, []));
+        }
+        var startUtc = first.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-6);
+        var endUtc = last.AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-6);
+        var admin = User.IsInRole("Admin");
+        search = search?.Trim().ToUpperInvariant();
+        var payments = from p in db.Set<AccountingPayment>().AsNoTracking()
+                       join u in db.Users on p.OwnerId equals u.Id
+                       let activity = p.ReviewedUtc ?? p.SubmittedUtc
+                       where (admin || p.OwnerId == Actor) && activity >= startUtc && activity < endUtc &&
+                           (string.IsNullOrEmpty(search) || p.TransactionId == search || u.NormalizedEmail == search)
+                       select new PaymentHistoryItem(p, u.FullName, u.Email);
+        var rows = (await payments.ToListAsync()).Select(SubscriptionReportRow.FromPayment).ToList();
+        var legacy = await (from m in db.Set<SubscriptionMonth>().AsNoTracking()
+                            join u in db.Users on m.OwnerId equals u.Id
+                            where (admin || m.OwnerId == Actor) && m.ConfirmedUtc >= startUtc && m.ConfirmedUtc < endUtc &&
+                                (string.IsNullOrEmpty(search) || u.NormalizedEmail == search ||
+                                    (m.Reference != null && m.Reference.Trim().ToUpper() == search))
+                            select new { m, u.FullName, u.Email }).ToListAsync();
+        foreach (var entry in legacy)
+        {
+            var invoice = entry.m;
+            var start = new DateOnly(invoice.Month.Year, invoice.Month.Month, 1);
+            rows.Add(new(entry.FullName, entry.Email, invoice.Reference ?? $"Invoice #{invoice.Id}",
+                "Previous plan · " + invoice.Plan, "Confirmed", invoice.Fee, true, null, invoice.ConfirmedUtc,
+                start, new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month))));
+        }
+        return View(new SubscriptionReport(fromMonth, toMonth, search,
+            rows.OrderByDescending(r => r.ActivityDhaka).ThenBy(r => r.Reference).ToList()));
     }
 
     [HttpPost, Authorize(Roles = "Admin")]
