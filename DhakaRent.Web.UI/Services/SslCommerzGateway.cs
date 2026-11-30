@@ -25,14 +25,18 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config)
     public bool IsHostedUrl(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
         uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Host == Host;
 
-    public async Task<string?> StartAsync(AccountingPayment p, string name, string email, string phone, string address, string city)
+    public Task<string?> StartAsync(AccountingPayment p, string name, string email, string phone, string address, string city)
+        => CheckoutAsync(p.TransactionId, p.Amount, false, name, email, phone, address, city);
+
+    public async Task<string?> CheckoutAsync(string reference, decimal amount, bool booking, string name, string email,
+        string phone, string address, string city)
     {
-        var root = baseUrl!.TrimEnd('/') + "/SslPayment/";
+        var root = baseUrl!.TrimEnd('/') + (booking ? "/Bookings/" : "/SslPayment/");
         var fields = Credentials();
-        fields["total_amount"] = p.Amount.ToString(CultureInfo.InvariantCulture);
+        fields["total_amount"] = amount.ToString(CultureInfo.InvariantCulture);
         fields["currency"] = "BDT";
         fields["emi_option"] = "0";
-        fields["tran_id"] = p.TransactionId;
+        fields["tran_id"] = reference;
         fields["success_url"] = fields["fail_url"] = fields["cancel_url"] = root + "Return";
         fields["ipn_url"] = root + "Notify";
         fields["cus_name"] = name;
@@ -43,8 +47,8 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config)
         fields["cus_country"] = "Bangladesh";
         fields["shipping_method"] = "NO";
         fields["num_of_item"] = "1";
-        fields["product_name"] = "30-day rent accounting";
-        fields["product_category"] = "Subscription";
+        fields["product_name"] = booking ? "Residential booking advance" : "30-day rent accounting";
+        fields["product_category"] = booking ? "Rental deposit" : "Subscription";
         fields["product_profile"] = "non-physical-goods";
         using var content = new FormUrlEncodedContent(fields);
         using var response = await client.PostAsync($"https://{Host}/gwprocess/v4/api.php", content);
@@ -77,17 +81,20 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config)
         return await ReadAsync(response);
     }
 
-    public async Task<GatewayResult> VerifyAsync(AccountingPayment p, string? validationId)
+    public Task<GatewayResult> VerifyAsync(AccountingPayment p, string? validationId)
+        => VerifyAsync(p.TransactionId, p.Amount, validationId);
+
+    public async Task<GatewayResult> VerifyAsync(string reference, decimal expectedAmount, string? validationId)
     {
         if (string.IsNullOrEmpty(validationId))
         {
-            using var lookup = await QueryAsync("merchantTransIDvalidationAPI.php", "tran_id", p.TransactionId);
+            using var lookup = await QueryAsync("merchantTransIDvalidationAPI.php", "tran_id", reference);
             if (lookup.RootElement.ValueKind != JsonValueKind.Object || !lookup.RootElement.TryGetProperty("element", out var rows) || rows.ValueKind != JsonValueKind.Array)
                 return GatewayResult.Unconfirmed;
             var closed = false;
             foreach (var row in rows.EnumerateArray())
             {
-                if (Field(row, "tran_id") != p.TransactionId) continue;
+                if (Field(row, "tran_id") != reference) continue;
                 if (Field(row, "status") is "VALID" or "VALIDATED")
                 {
                     validationId = Field(row, "val_id");
@@ -103,9 +110,9 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config)
         var currency = Field(result, "currency");
         var originalCurrency = Field(result, "currency_type");
         if (Field(result, "status") is not ("VALID" or "VALIDATED") ||
-            Field(result, "tran_id") != p.TransactionId || Field(result, "val_id") != validationId ||
+            Field(result, "tran_id") != reference || Field(result, "val_id") != validationId ||
             (currency ?? originalCurrency) != "BDT" || originalCurrency is not (null or "" or "BDT") || !decimal.TryParse(Field(result, "amount"), NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture, out var amount) || amount != p.Amount)
+                CultureInfo.InvariantCulture, out var amount) || amount != expectedAmount)
             return GatewayResult.Unconfirmed;
         return Field(result, "risk_level") == "0" ? GatewayResult.Paid : GatewayResult.Review;
     }

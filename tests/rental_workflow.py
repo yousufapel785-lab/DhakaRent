@@ -194,6 +194,34 @@ with sync_playwright() as pw:
 
     login(tenant)
     visit("/Properties/Details/1")
+    page.get_by_text("Apply to book this home", exact=True).click()
+    application = page.locator('form[action="/Bookings/Apply"]')
+    application.locator('[name=accepted]').check()
+    application.locator("button").click()
+    booking_url = page.url
+    assert "Awaiting listing verification" in page.locator("main").inner_text()
+    login(admin_email)
+    visit(booking_url)
+    form = page.locator('form').filter(has=page.get_by_role("button", name="Verify for owner approval"))
+    form.locator('[name=note]').fill("Independently checked fixture documents")
+    form.locator('[name=evidenceChecked]').check()
+    form.locator("button").click()
+    login(owner)
+    visit(booking_url)
+    approve_booking = page.get_by_role("button", name="Approve and reserve for 24 hours")
+    if approve_booking.count():
+        approve_booking.click()
+        assert guest.get("/Properties/Details/1").status == 404
+    else:
+        assert "checkout must be enabled" in page.locator("main").inner_text()
+    login(tenant)
+    visit(booking_url)
+    page.get_by_text("Close unpaid request", exact=True).first.click()
+    cancel = page.locator('form').filter(has=page.get_by_role("button", name="Close unpaid request"))
+    cancel.locator('[name=note]').fill("Changed plans")
+    cancel.locator("button").click()
+    assert "Cancelled" in page.locator("main").inner_text()
+    visit("/Properties/Details/1")
     page.get_by_role("link", name="Compare rent with AI").click()
     assert page.locator("#Input_Neighborhood").input_value() == "mirpur"
     assert float(page.locator("#Input_Area").input_value()) == 850
@@ -609,3 +637,22 @@ with sync_playwright() as pw:
     history = page.get_by_role("heading", name="Past homes", exact=True).locator("..")
     assert "Garden Court" in history.inner_text() and f"{stay_days} days including move-out day" in history.inner_text()
     print("Tenant current home, move-out history and tenant isolation passed.")
+
+    # A suspension must also revoke an already-issued tenant cookie.
+    staff = browser.new_page(base_url=base_url)
+    staff.goto("/Account/Login")
+    staff.locator("#Email").fill(admin_email)
+    staff.locator("#Password").fill(admin_password)
+    staff.locator("main button[type=submit]").click()
+    staff.goto("/AccountReview")
+    staff.get_by_label("Name or email").fill(tenant)
+    staff.get_by_role("button", name="Search", exact=True).click()
+    staff.locator("main article a").first.click()
+    staff.get_by_label("Reason for account decision").fill("Verified test incident")
+    staff.get_by_role("button", name="Suspend account").click()
+    assert "/Account/Login" in page.request.get("/Bookings").url
+    staff.get_by_label("Reason for account decision").fill("Appeal reviewed")
+    staff.get_by_role("button",name="Restore account access").click()
+    assert "Appeal reviewed" in staff.locator("main").inner_text()
+    staff.close()
+    print("Online booking application, review, account suspension, existing-session revocation and restoration passed.")

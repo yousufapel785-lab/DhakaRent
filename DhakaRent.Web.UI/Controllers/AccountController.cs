@@ -172,13 +172,13 @@ namespace DhakaRent.Web.UI.Controllers
                     model.Email.Trim()
                 );
 
-                if (user == null)
+                if (user == null || user.IsSuspended)
                 {
                     await _signInManager.SignOutAsync();
 
                     ModelState.AddModelError(
                         string.Empty,
-                        "User account could not be found."
+                        "This account is unavailable. Contact the administrator."
                     );
 
                     return View(model);

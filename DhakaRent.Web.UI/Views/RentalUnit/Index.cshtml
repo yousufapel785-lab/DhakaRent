@@ -172,6 +172,10 @@
                                                 Occupied
                                             </span>
                                         }
+                                        else if (unit.OccupancyStatus == DhakaRent.Entities.Enums.UnitOccupancyStatus.Reserved)
+                                        {
+                                            <span class="badge bg-warning text-dark">Reserved for booking</span>
+                                        }
                                         else if (unit.OccupancyStatus ==
                                                  DhakaRent.Entities.Enums.UnitOccupancyStatus.Maintenance)
                                         {
