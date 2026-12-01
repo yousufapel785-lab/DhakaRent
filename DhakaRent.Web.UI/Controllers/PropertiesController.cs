@@ -192,6 +192,7 @@ namespace DhakaRent.Web.UI.Controllers
             // Step F: Prepare property details ViewModel.
             var model = new PublicPropertyDetailsViewModel
             {
+                CanBookOnline = property.UnitId.HasValue && property.PropertyType != DhakaRent.Entities.Enums.PropertyType.Shop,
                 Gallery = new(property.Latitude, property.Longitude, property.Media),
                 Id = property.Id,
                 Title = property.Title,

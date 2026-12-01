@@ -99,6 +99,27 @@
             @if (User.Identity?.IsAuthenticated != true)
             {
                 <partial name="_GuestPropertyActions" model="propertyId" />
+                @if (Model.CanBookOnline)
+                {
+                    <button class="btn btn-outline-primary" type="button" data-account-prompt="apply for a rental booking" data-return-url="@Url.Action("Details", "Properties", new { id = propertyId })">Apply to book this home</button>
+                }
+            }
+            @if (isTenant && Model.CanBookOnline)
+            {
+                var today = DhakaRent.Entities.Models.OwnerSubscription.Today;
+                var first = Model.AvailableFrom is DateTime d && DateOnly.FromDateTime(d) > today ? DateOnly.FromDateTime(d) : today;
+                <details class="card card-body mb-3">
+                    <summary>Apply to book this home</summary>
+                    <p>After verification and owner approval you have 24 hours to pay a refundable security deposit of ৳@DhakaRent.Entities.Models.RentalBooking.AdvanceFor(Model.MonthlyRent).ToString("N2"). Other applicants can apply until the owner reserves the unit.</p>
+                    <p>Pay only through the platform checkout. Confirm receipt of keys after inspecting the actual unit. A disputed advance is held for review. The deposit carries into the lease at handover.</p>
+                    <form asp-controller="Bookings" asp-action="Apply" method="post" class="desk-form">
+                        <input type="hidden" name="propertyId" value="@propertyId"/>
+                        <label>Requested move-in<input type="date" name="moveIn" min="@first.ToString("yyyy-MM-dd")" value="@first.ToString("yyyy-MM-dd")" required/></label>
+                        <label>Number of residents<input type="number" name="occupants" min="1" max="100" value="1" required/></label>
+                        <label><input name="accepted" type="checkbox" value="true" required/> I accept the monthly rent, deposit and handover terms.</label>
+                        <button class="btn btn-primary">Submit booking application</button>
+                    </form>
+                </details>
             }
             <!-- Tenant Actions -->
             @if (isTenant && propertyId > 0)

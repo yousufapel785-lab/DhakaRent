@@ -1,0 +1,11 @@
+@model List<DhakaRent.Entities.Models.RentalBooking>
+@{ ViewData["Title"] = "Rental bookings"; }
+<h1>Rental bookings</h1>
+@if (Model.Count == 0) { <p>No booking requests yet.</p> }
+@foreach (var b in Model)
+{
+    <article class="card card-body mb-3"><h2 class="h5"><a asp-action="Details" asp-route-id="@b.Id">@b.ListingTitle · Booking #@b.Id</a></h2>
+    <span>@b.StatusLabel · Move-in @b.MoveIn.ToString("dd MMM yyyy") · Advance ৳@b.Advance.ToString("N2")</span></article>
+}
+@if (ViewBag.Page > 1) { <a asp-route-page="@(ViewBag.Page-1)" asp-route-account="@ViewBag.Account">Previous</a> }
+@if (ViewBag.More) { <a asp-route-page="@(ViewBag.Page+1)" asp-route-account="@ViewBag.Account">Next</a> }

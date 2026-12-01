@@ -7,9 +7,12 @@
     var workspace = new List<(string Name, string Controller, string Action, string Icon)>();
     if (User.IsInRole("Admin") || User.IsInRole("PropertyOwner"))
         workspace.Add((User.IsInRole("Admin") ? "Subscription payments" : "Rent accounting", "Subscriptions", "Index", "clipboard-list"));
+    if (User.IsInRole("Tenant") || User.IsInRole("PropertyOwner") || User.IsInRole("Admin"))
+        workspace.Add(("Rental bookings", "Bookings", "Index", "house"));
     if (User.IsInRole("Admin"))
     {
         workspace.Add(("Dashboard", "Admin", "Dashboard", "layout-dashboard"));
+        workspace.Add(("Account reviews", "AccountReview", "Index", "clipboard-list"));
         workspace.Add(("Listing contacts", "CommunicationOverview", "Index", "messages-square"));
         workspace.Add(("Listing reports", "ListingReports", "Index", "clipboard-list"));
         workspace.Add(("Review queue", "Admin", "PendingProperties", "clipboard-list"));

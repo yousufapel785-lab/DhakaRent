@@ -73,6 +73,24 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
+// Apply admin suspensions to already signed-in sessions as well as new logins.
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    var validateIdentity = options.Events.OnValidatePrincipal;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        await validateIdentity(context);
+        var id = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (id != null && await context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>()
+                .Users.AnyAsync(u => u.Id == id && u.IsSuspended))
+        {
+            context.RejectPrincipal();
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(
+                context.HttpContext, IdentityConstants.ApplicationScheme);
+        }
+    };
+});
+
 // 3. MVC Services
 builder.Services.AddScoped<DhakaRent.Web.UI.Services.CommunicationDirectory>();
 builder.Services.AddSingleton<DhakaRent.Web.UI.Services.DhakaRentEstimator>();

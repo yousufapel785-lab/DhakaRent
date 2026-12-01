@@ -72,6 +72,18 @@ namespace DhakaRent.DataAccess.Context
             base.OnModelCreating(builder);
 
 
+            var bookings = builder.Entity<RentalBooking>();
+            bookings.HasOne(b => b.Unit).WithMany().OnDelete(DeleteBehavior.Restrict);
+            bookings.HasOne(b => b.Property).WithMany().OnDelete(DeleteBehavior.Restrict);
+            bookings.HasOne<ApplicationUser>().WithMany().HasForeignKey(b => b.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            bookings.HasOne<ApplicationUser>().WithMany().HasForeignKey(b => b.TenantId).OnDelete(DeleteBehavior.Restrict);
+            bookings.HasOne<LeaseAgreement>().WithMany().HasForeignKey(b => b.LeaseId).OnDelete(DeleteBehavior.Restrict);
+            bookings.HasIndex(b => b.UnitId).IsUnique().HasFilter("[HoldsUnit] = 1");
+            bookings.HasIndex(b => new { b.UnitId, b.TenantId }).IsUnique().HasFilter("[Stage] IN (0,1,2,3,4)");
+            bookings.HasIndex(b => b.Reference).IsUnique();
+            bookings.HasIndex(b => b.SettlementReference).IsUnique().HasFilter("[SettlementReference] IS NOT NULL");
+            builder.Entity<AccountModeration>().HasIndex(m => new { m.UserId, m.OccurredUtc });
+
             builder.Entity<OwnerSubscription>().HasOne<ApplicationUser>().WithOne().HasForeignKey<OwnerSubscription>(s => s.OwnerId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<AccountingPayment>().HasOne<ApplicationUser>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<AccountingPayment>().HasIndex(p => p.TransactionId).IsUnique().HasFilter("[Status] <> 2");

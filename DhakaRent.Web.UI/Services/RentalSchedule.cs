@@ -28,6 +28,7 @@ public sealed class RentalSchedule(IServiceScopeFactory scopes, ILogger<RentalSc
     {
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(now.AddHours(6));
+        await BookingWorkflow.ExpireAsync(db, now, cancellation);
         var expired = db.Set<PrivateDocument>().Where(d => d.ExpiresUtc <= now);
         if (db.Database.IsRelational())
             await expired.ExecuteDeleteAsync(cancellation);

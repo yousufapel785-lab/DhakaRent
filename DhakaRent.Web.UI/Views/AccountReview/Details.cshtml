@@ -1,0 +1,20 @@
+@model DhakaRent.Web.UI.ViewModels.AccountReviewDetails
+@{ ViewData["Title"] = "Account review"; var a = Model.Account; }
+<h1>@a.Name</h1>
+<p>@a.Email · @a.Role · @(a.Blocked ? "Suspended" : "Active")</p>
+<p>@a.Leases leases · @a.ListingReports listing reports · <a asp-controller="Bookings" asp-route-account="@a.Id" asp-action="Index">View booking history (@a.Bookings)</a></p>
+<form asp-action="Moderate" method="post" class="desk-form">
+    <input type="hidden" name="id" value="@a.Id"/><input type="hidden" name="suspend" value="@(!a.Blocked ? "true" : "false")"/>
+    <label>Reason for account decision<input name="reason" required maxlength="400" /></label>
+    <button class="btn btn-outline-secondary">@(a.Blocked ? "Restore account access" : "Suspend account")</button>
+</form>
+<h2 class="h4">Moderation history</h2>
+@if (Model.History.Count == 0) { <p>No moderation actions recorded.</p> }
+@foreach (var entry in Model.History) { <p>@entry.OccurredUtc.AddHours(6).ToString("dd MMM yyyy HH:mm") · @(entry.Blocked ? "Suspended" : "Restored") · @entry.Reason · Admin @entry.AdminId</p> }
+
+<h2 class="h4">Lease history</h2>
+@if (Model.Leases.Count == 0) { <p>No leases recorded.</p> }
+@foreach (var l in Model.Leases) { <p>@l.Building · Unit @l.Unit · @l.Start.ToString("dd MMM yyyy") – @(l.End?.ToString("dd MMM yyyy") ?? "Current")</p> }
+<h2 class="h4">Listing report history</h2>
+@if (Model.Reports.Count == 0) { <p>No reports recorded.</p> }
+@foreach (var r in Model.Reports) { <p>Listing #@r.PropertyId · @r.CreatedAt.AddHours(6).ToString("dd MMM yyyy") · @r.Reason · @r.Status · @r.AdminRemarks</p> }
