@@ -108,8 +108,8 @@
             {
                 var today = DhakaRent.Entities.Models.OwnerSubscription.Today;
                 var first = Model.AvailableFrom is DateTime d && DateOnly.FromDateTime(d) > today ? DateOnly.FromDateTime(d) : today;
-                <details class="card card-body mb-3">
-                    <summary>Apply to book this home</summary>
+                <details id="booking" class="mb-3" open="@Model.OpenBooking">
+                    <summary class="btn btn-primary">Apply to book this home</summary>
                     <p>After verification and owner approval you have 24 hours to pay a refundable security deposit of ৳@DhakaRent.Entities.Models.RentalBooking.AdvanceFor(Model.MonthlyRent).ToString("N2"). Other applicants can apply until the owner reserves the unit.</p>
                     <p>Pay only through the platform checkout. Confirm receipt of keys after inspecting the actual unit. A disputed advance is held for review. The deposit carries into the lease at handover.</p>
                     <form asp-controller="Bookings" asp-action="Apply" method="post" class="desk-form">
@@ -120,6 +120,10 @@
                         <button class="btn btn-primary">Submit booking application</button>
                     </form>
                 </details>
+            }
+            else if (isTenant && Model.PropertyType != "Shop")
+            {
+                <p class="small">Online booking opens when the owner links this home to an inventory unit.</p>
             }
             <!-- Tenant Actions -->
             @if (isTenant && propertyId > 0)

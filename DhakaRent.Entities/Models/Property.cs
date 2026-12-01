@@ -22,6 +22,9 @@ namespace DhakaRent.Entities.Models
         public bool IsPubliclyAvailable => ListingStatus == ListingStatus.Approved &&
             (UnitId == null || Unit is { OccupancyStatus: UnitOccupancyStatus.Vacant } && !Unit.Floor.Building.IsArchived);
 
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public bool SupportsOnlineBooking => UnitId.HasValue && PropertyType != PropertyType.Shop;
+
         // Basic Property Information
         [Required]
         [StringLength(150)]

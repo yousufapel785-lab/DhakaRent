@@ -194,7 +194,10 @@ with sync_playwright() as pw:
 
     login(tenant)
     visit("/Properties/Details/1")
-    page.get_by_text("Apply to book this home", exact=True).click()
+    assert page.locator("#booking summary").is_visible()
+    visit("/Properties")
+    page.locator("article").filter(has_text="Garden apartment").get_by_role("link", name="Apply to book this home").click()
+    assert page.locator("#booking").get_attribute("open") is not None
     application = page.locator('form[action="/Bookings/Apply"]')
     application.locator('[name=accepted]').check()
     application.locator("button").click()
