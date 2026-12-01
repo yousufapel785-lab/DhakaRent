@@ -113,6 +113,7 @@ namespace DhakaRent.Web.UI.Controllers
                 new PublicPropertyListItemViewModel
                 {
                     Latitude = property.Latitude, Longitude = property.Longitude,
+                    CanBookOnline = property.SupportsOnlineBooking,
                     CoverId = property.Media.Where(m => m.ContentType.StartsWith("image/")).OrderBy(m => m.Id).Select(m => (int?)m.Id).FirstOrDefault(),
                     Id = property.Id,
                     Title = property.Title,
@@ -142,7 +143,7 @@ namespace DhakaRent.Web.UI.Controllers
         // Also check if the logged-in Tenant
         // has saved this property to their wishlist.
         [HttpGet]
-        public async Task<IActionResult> Details(int id)
+        public async Task<IActionResult> Details(int id, bool book = false)
         {
             // Step A: Validate Property ID.
             if (id <= 0)
@@ -192,7 +193,8 @@ namespace DhakaRent.Web.UI.Controllers
             // Step F: Prepare property details ViewModel.
             var model = new PublicPropertyDetailsViewModel
             {
-                CanBookOnline = property.UnitId.HasValue && property.PropertyType != DhakaRent.Entities.Enums.PropertyType.Shop,
+                CanBookOnline = property.SupportsOnlineBooking,
+                OpenBooking = book,
                 Gallery = new(property.Latitude, property.Longitude, property.Media),
                 Id = property.Id,
                 Title = property.Title,
