@@ -43,12 +43,14 @@ public class RentalBooking
     [MaxLength(100)] public string? SettlementReference { get; set; }
     public List<BookingEvent> Events { get; set; } = [];
 
-    [NotMapped] public string StatusLabel => Stage switch
+    [NotMapped] public string StatusLabel => DescribeStage(Stage);
+
+    public static string DescribeStage(BookingStage stage) => stage switch
     {
         BookingStage.Applied => "Awaiting owner response", BookingStage.Reviewed => "Awaiting owner approval",
         BookingStage.AwaitingAdvance => "Reserved · awaiting advance", BookingStage.AdvanceVerified => "Advance verified · awaiting handover",
         BookingStage.Disputed => "Under review · handover paused", BookingStage.PayoutDue => "Owner payout due",
-        BookingStage.RefundDue => "Tenant refund due", _ => Stage.ToString()
+        BookingStage.RefundDue => "Tenant refund due", _ => stage.ToString()
     };
 
     public const decimal ConfirmationAmount = 1000m;

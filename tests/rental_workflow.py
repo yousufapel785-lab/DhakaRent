@@ -211,6 +211,12 @@ with sync_playwright() as pw:
         assert guest.get("/Properties/Details/1").status == 404
     else:
         assert "checkout must be enabled" in page.locator("main").inner_text()
+    visit("/RentStatements")
+    page.get_by_role("row").filter(has_text="1 / 1A").get_by_role("link", name="Rent history").click()
+    report = page.locator("#rent-report")
+    assert report.get_by_role("link", name="Booking #1").is_visible()
+    assert report.get_by_text("No rent invoices have been issued for this selection.").is_visible()
+    assert report.locator("[data-invoice]").count() == 0
     login(tenant)
     visit(booking_url)
     page.get_by_text("Close unpaid request", exact=True).first.click()
@@ -434,7 +440,25 @@ with sync_playwright() as pw:
     visit("/RentStatements")
     assert page.locator("dt").filter(has_text="Occupied units").locator("..").locator("dd").inner_text() == "1"
     assert page.get_by_role("link", name="Listed on Browse properties").count() == 0
+    page.get_by_role("row").filter(has_text="1 / 102").get_by_role("link", name="Rent history").click()
+    assert page.get_by_text("No bookings, leases or rent invoices", exact=False).is_visible()
+    visit("/RentStatements?period=Month&month=2020-01&tenant=missing")
+    page.get_by_role("row").filter(has_text="1 / 1A").get_by_role("link", name="Rent history").click()
     form = page.locator("#statement-search")
+    assert form.get_by_label("Search by").input_value() == "All"
+    assert not form.get_by_label("Billing month / start month").is_visible()
+    assert not form.get_by_label("Tenant name or exact email").input_value()
+    full = page.locator("#rent-report")
+    assert full.locator("[data-statement-month]").count() == 2
+    assert full.get_by_role("link", name="Booking #1").is_visible()
+    assert full.get_by_text("Lease #1", exact=False).is_visible()
+    assert "Cancelled" in full.inner_text() and "Cash receipt 100" in full.inner_text()
+    with page.expect_download() as all_history:
+        full.get_by_role("button", name="Download PDF", exact=True).click()
+    if which("pdftotext"):
+        pdf_text = check_output(["pdftotext", "-layout", str(all_history.value.path()), "-"]).decode()
+        assert all(term in pdf_text for term in ["Booking #1", "Lease #1", "Cash receipt 100"])
+
     form.get_by_label("Search by").select_option("Range")
     form.get_by_label("Billing month / start month").fill(previous_month.strftime("%Y-%m"))
     form.get_by_label("End month").fill(today.strftime("%Y-%m"))
@@ -618,7 +642,7 @@ with sync_playwright() as pw:
     visit("/RentStatements")
     assert "Garden Court" not in page.locator("main").inner_text()
     assert page.request.get("/RentStatements?buildingId=1").status == 404
-    assert page.request.get("/RentStatements?unitId=1").status == 404
+    assert page.request.get("/RentStatements?unitId=1&period=All").status == 404
     print("Owner inventory, date and tenant filters, monthly and combined PDFs, printing and owner isolation passed.")
     visit("/Subscriptions")
     assert "ABC2222222" not in page.locator("main").inner_text()

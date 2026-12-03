@@ -1,4 +1,5 @@
 @model DhakaRent.Web.UI.ViewModels.RentStatementPage
+@using DhakaRent.Entities.Models
 @using DhakaRent.Entities.Enums
 @using System.Globalization
 @{
@@ -41,8 +42,7 @@
                     { <a asp-controller="Properties" asp-action="Details" asp-route-id="@listingId">Listed on Browse properties</a> }
                     else { @(u.Occupancy == UnitOccupancyStatus.Vacant ? "Vacant · unlisted" : u.Occupancy.ToString()) }
                     </td><td>@(u.CurrentTenant ?? "—")</td><td>@(u.MonthlyRent is decimal rent ? "৳" + Money(rent) : "—")</td><td><a asp-action="Index" asp-route-buildingId="@b.Id" asp-route-unitId="@u.Id"
-                        asp-route-period="@f.Period" asp-route-month="@f.Month" asp-route-endMonth="@f.EndMonth" asp-route-year="@f.Year"
-                        asp-route-paymentDate="@(f.PaymentDate?.ToString("yyyy-MM-dd"))" asp-fragment="history">Rent history</a></td></tr>
+                        asp-route-period="All" asp-fragment="rent-report">Rent history</a></td></tr>
                 }
                 </tbody></table></div>
             }
@@ -66,7 +66,7 @@
             <input id="report-tenant" name="tenant" value="@f.Tenant" maxlength="256" class="form-control" /></div>
         <div class="col-sm-6 col-lg-4"><label for="report-period" class="form-label">Search by</label>
             <select id="report-period" name="period" class="form-select">
-            @foreach (var (key, label) in new[] { ("Month","Billing month"), ("Range","Range of billing months"), ("Year","Billing year"), ("Day","Payment received on date") })
+            @foreach (var (key, label) in new[] { ("All","All time"), ("Month","Billing month"), ("Range","Range of billing months"), ("Year","Billing year"), ("Day","Payment received on date") })
             { <option value="@key" selected="@(f.Period == key)">@label</option> }
             </select></div>
         <div class="col-sm-6 col-lg-4" data-periods="Month Range"><label for="report-month" class="form-label">Billing month / start month</label>
@@ -88,12 +88,18 @@
         <h2 class="h4" data-period-label>@Model.PeriodLabel</h2>
         <p class="mb-1" data-scope>@scope</p>
         <p class="text-muted" data-owner>Owner: @Model.Owner</p>
-        @if (Model.Invoices.Count == 0) { <p class="alert alert-light">No issued invoices match this search.</p> }
+        @if (!Model.HasHistory)
+        {
+            <p class="alert alert-light">@(f.Period == "All" && f.UnitId.HasValue ? "No bookings, leases or rent invoices match this unit and tenant selection." : "No issued invoices match this search.")</p>
+        }
         else
         {
             <div class="card card-body mb-3">
-                <p data-total><strong>Billed ৳@Money(Model.Invoices.Sum(i => i.Billed)) · Paid to date ৳@Money(Model.Invoices.Sum(i => i.Paid)) · Outstanding ৳@Money(Model.Invoices.Sum(i => i.Balance))</strong></p>
-                @if (daySearch) { <p data-total>Received on @f.PaymentDate?.ToString("dd MMM yyyy"): ৳@Money(Model.Invoices.SelectMany(i => i.Receipts).Where(p => p.DhakaDate == f.PaymentDate).Sum(p => p.Amount))</p> }
+                @if (Model.Invoices.Count > 0)
+                {
+                    <p data-total><strong>Billed ৳@Money(Model.Invoices.Sum(i => i.Billed)) · Paid to date ৳@Money(Model.Invoices.Sum(i => i.Paid)) · Outstanding ৳@Money(Model.Invoices.Sum(i => i.Balance))</strong></p>
+                    @if (daySearch) { <p data-total>Received on @f.PaymentDate?.ToString("dd MMM yyyy"): ৳@Money(Model.Invoices.SelectMany(i => i.Receipts).Where(p => p.DhakaDate == f.PaymentDate).Sum(p => p.Amount))</p> }
+                }
                 <p class="small text-muted" data-report-note>Issued invoices are grouped by billing month. Paid to date includes all confirmed payments against those invoices. Payment dates use Dhaka time. All amounts are in BDT.</p>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-primary" data-statement-action="download">Download PDF</button>
@@ -101,6 +107,43 @@
                 </div>
                 <p role="status" id="pdf-status" class="small mb-0"></p>
             </div>
+            @if (Model.Bookings.Count > 0)
+            {
+                <section class="card card-body mb-3" data-history-section>
+                    <h3 class="h5">Bookings</h3>
+                    @foreach (var b in Model.Bookings)
+                    {
+                        <p data-history-row><a asp-controller="Bookings" asp-action="Details" asp-route-id="@b.Id">Booking #@b.Id</a>
+                            · @b.Tenant · @RentalBooking.DescribeStage(b.Stage) @(b.Sandbox == true ? "(sandbox)" : "")<br />
+                            Applied @b.CreatedUtc.AddHours(6).ToString("dd MMM yyyy") · Requested move-in @b.MoveIn.ToString("dd MMM yyyy")
+                            @if (b.PaidUtc.HasValue) { <span> · Booking payment ৳@Money(b.Confirmation) recorded @b.PaidUtc.Value.AddHours(6).ToString("dd MMM yyyy") · @b.Reference</span> }
+                            @if (b.SettlementReference != null) { <span> · Settlement receipt @b.SettlementReference</span> }
+                        </p>
+                        @foreach (var p in b.Payments)
+                        {
+                            <p class="small ms-3" data-history-row>@(p.InvoiceId.HasValue ? $"Invoice #{p.InvoiceId}" : "Agreement advance")
+                                · @p.Status · ৳@Money(p.Amount) · @p.Reference @p.PaidUtc?.AddHours(6).ToString("dd MMM yyyy")
+                                @if (p.Refund > 0) { <span> · Refund ৳@Money(p.Refund) · @(p.RefundReceipt ?? "Awaiting refund")</span> }
+                            </p>
+                        }
+                    }
+                </section>
+            }
+            @if (Model.Leases.Count > 0)
+            {
+                <section class="card card-body mb-3" data-history-section>
+                    <h3 class="h5">Leases</h3>
+                    @foreach (var l in Model.Leases)
+                    {
+                        <p data-history-row>Lease #@l.Id · @l.Tenant · @l.Start.ToString("dd MMM yyyy") – @(l.End?.ToString("dd MMM yyyy") ?? "Present") · Monthly rent ৳@Money(l.Rent)
+                            @if (l.Deposit > 0) { <span> · @(l.FinalMonthPrepaid ? "Prepaid final rent" : "Deposit") ৳@Money(l.Deposit)</span> }
+                            @if (l.CreditMonth.HasValue) { <span> · Applied @l.CreditMonth.Value.ToString("MMMM yyyy")</span> }
+                            @if (l.Refund > 0) { <span> · Refund ৳@Money(l.Refund) · @(l.RefundReceipt ?? "Awaiting refund")</span> }
+                        </p>
+                    }
+                </section>
+            }
+            @if (Model.Invoices.Count == 0) { <p>No rent invoices have been issued for this selection.</p> }
             @foreach (var month in Model.Invoices.GroupBy(i => i.Month))
             {
                 <section class="card card-body mb-3" data-statement-month="@month.Key.ToString("yyyy-MM")">
@@ -135,6 +178,6 @@
     </section>
 }
 @section Scripts {
-    @if (Model.Invoices.Count > 0) { <script defer src="~/lib/rent-statement/pdfmake-0.2.23.min.js"></script> }
+    @if (Model.HasHistory) { <script defer src="~/lib/rent-statement/pdfmake-0.2.23.min.js"></script> }
     <script defer src="~/js/rent-statements.js" asp-append-version="true"></script>
 }
