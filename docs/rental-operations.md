@@ -25,7 +25,7 @@ For pre-existing duplicates the migration keeps a suspended listing first to res
 
 ## Owner rent statements
 
-Open **Rent statements** on the property owner dashboard. Expand a building to see each unit’s current occupancy, current tenant and agreed rent, or follow a vacant unit’s public listing. **Rent history** selects that unit. Current inventory is independent of the historical dates selected below it.
+Open **Rent statements** on the property owner dashboard. Expand a building to see each unit’s current occupancy, current tenant and agreed rent, or follow a vacant unit’s public listing. **Rent history** opens the unit’s all-time bookings, leases and issued invoices across tenants. A reserved unit shows its booking even before its first rent invoice. Choose a billing period or payment date to narrow the invoice report. Current inventory is independent of the historical dates selected below it.
 
 Filter issued invoices by building, unit, tenant name or exact registered email. Choose one billing month, an inclusive month range or a calendar year. For receipts on a specific day, choose **Payment received on date**. The day uses Bangladesh time. This search shows the matching invoices, their balances and the amount received specifically on that day. Statements include ended leases and archived buildings.
 

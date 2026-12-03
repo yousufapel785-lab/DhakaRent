@@ -1,5 +1,6 @@
 using System.Globalization;
 using DhakaRent.Entities.Enums;
+using DhakaRent.Entities.Models;
 
 namespace DhakaRent.Web.UI.ViewModels;
 
@@ -51,5 +52,20 @@ public sealed record StatementInvoice(int Id, DateOnly Month, DateOnly DueDate, 
     public decimal Balance => Billed - Paid;
 }
 
+public sealed record StatementLease(int Id, string Tenant, DateOnly Start, DateOnly? End, decimal Rent,
+    decimal Deposit, bool FinalMonthPrepaid, DateOnly? CreditMonth, decimal Refund, string? RefundReceipt);
+
+public sealed record StatementGatewayPayment(string Reference, int? InvoiceId, TenancyPaymentStatus Status,
+    decimal Amount, DateTime? PaidUtc, decimal Refund, string? RefundReceipt);
+
+public sealed record StatementBooking(int Id, string Tenant, DateTime CreatedUtc, DateOnly MoveIn,
+    BookingStage Stage, bool? Sandbox, decimal Confirmation, DateTime? PaidUtc, string Reference,
+    string? SettlementReference, List<StatementGatewayPayment> Payments);
+
 public sealed record RentStatementPage(RentStatementFilter Filter, List<StatementBuilding> Buildings,
-    List<StatementUnit> Units, List<StatementInvoice> Invoices, string PeriodLabel, string Owner);
+    List<StatementUnit> Units, List<StatementInvoice> Invoices, string PeriodLabel, string Owner)
+{
+    public List<StatementLease> Leases { get; init; } = [];
+    public List<StatementBooking> Bookings { get; init; } = [];
+    public bool HasHistory => Invoices.Count > 0 || Leases.Count > 0 || Bookings.Count > 0;
+}

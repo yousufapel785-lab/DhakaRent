@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using DhakaRent.DataAccess.Context;
 using DhakaRent.Entities.Enums;
+using DhakaRent.Entities.Models;
 using DhakaRent.Web.UI.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,6 +19,7 @@ public class RentStatementsController(ApplicationDbContext db) : Controller
     {
         var ownerId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(6));
+        if (filter.UnitId.HasValue && !Request.Query.ContainsKey(nameof(filter.Period))) filter.Period = "All";
         if (!Request.Query.ContainsKey(nameof(filter.Month))) filter.Month = today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         if (!Request.Query.ContainsKey(nameof(filter.Year))) filter.Year = today.Year;
         if (!Request.Query.ContainsKey(nameof(filter.PaymentDate))) filter.PaymentDate = today;
@@ -45,26 +47,28 @@ public class RentStatementsController(ApplicationDbContext db) : Controller
             (!filter.BuildingId.HasValue || u.BuildingId == filter.BuildingId))) return NotFound();
 
         var range = filter.GetPeriod();
-        if (range == null) ModelState.AddModelError("", "Choose a valid period. The ending month must be on or after the starting month.");
+        if (filter.Period != "All" && range == null) ModelState.AddModelError("", "Choose a valid period. The ending month must be on or after the starting month.");
         if (filter.Tenant?.Length > 256) ModelState.AddModelError("", "Enter a tenant name or email of up to 256 characters.");
         var owner = await db.Users.Where(u => u.Id == ownerId).Select(u => u.FullName).SingleAsync(cancel);
-        if (!ModelState.IsValid || range == null)
+        if (!ModelState.IsValid)
             return View(new RentStatementPage(filter, buildings, units, [], "", owner));
 
-        var (first, last) = range.Value;
         var invoices = db.Invoices.AsNoTracking().Where(i => i.Lease.Unit.Floor.Building.OwnerId == ownerId);
         if (filter.BuildingId.HasValue) invoices = invoices.Where(i => i.Lease.Unit.Floor.BuildingId == filter.BuildingId);
         if (filter.UnitId.HasValue) invoices = invoices.Where(i => i.Lease.UnitId == filter.UnitId);
         string periodLabel;
-        if (filter.Period == "Day")
+        if (filter.Period == "All")
+            periodLabel = "All-time rent history";
+        else if (range is { First: var firstDay } && filter.Period == "Day")
         {
-            var fromUtc = DateTime.SpecifyKind(first.ToDateTime(TimeOnly.MinValue).AddHours(-6), DateTimeKind.Utc);
+            var fromUtc = DateTime.SpecifyKind(firstDay.ToDateTime(TimeOnly.MinValue).AddHours(-6), DateTimeKind.Utc);
             var untilUtc = fromUtc.AddDays(1);
             invoices = invoices.Where(i => i.Payments.Any(p => p.ConfirmedAtUtc >= fromUtc && p.ConfirmedAtUtc < untilUtc));
-            periodLabel = $"Payments received on {first:dd MMM yyyy} (Dhaka)";
+            periodLabel = $"Payments received on {firstDay:dd MMM yyyy} (Dhaka)";
         }
         else
         {
+            var (first, last) = range!.Value;
             invoices = invoices.Where(i => i.Month >= first && i.Month <= last);
             periodLabel = filter.Period switch
             {
@@ -89,6 +93,24 @@ public class RentStatementsController(ApplicationDbContext db) : Controller
                 i.Payments.OrderBy(p => p.ConfirmedAtUtc).ThenBy(p => p.Id)
                     .Select(p => new StatementReceipt(p.ConfirmedAtUtc, p.Reference, p.Amount)).ToList()))
             .AsSplitQuery().ToListAsync(cancel);
-        return View(new RentStatementPage(filter, buildings, units, rows, periodLabel, owner));
+        var page = new RentStatementPage(filter, buildings, units, rows, periodLabel, owner);
+        if (filter.Period == "All" && filter.UnitId is int unitId)
+        {
+            var leases = await (from l in db.Leases.AsNoTracking() join t in tenants on l.TenantId equals t.Id
+                where l.UnitId == unitId && l.Unit.Floor.Building.OwnerId == ownerId
+                orderby l.StartDate descending, l.Id descending
+                select new StatementLease(l.Id, t.FullName, l.StartDate, l.EndDate, l.MonthlyRent,
+                    l.Deposit, l.LastMonthPrepaid, l.FinalRentCreditMonth, l.AdvanceRefundDue, l.AdvanceRefundReceipt)).ToListAsync(cancel);
+            var bookings = await (from b in db.Set<RentalBooking>().AsNoTracking()
+                join t in tenants on b.TenantId equals t.Id
+                where b.UnitId == unitId && b.OwnerId == ownerId
+                orderby b.CreatedUtc descending, b.Id descending
+                select new StatementBooking(b.Id, t.FullName, b.CreatedUtc, b.MoveIn, b.Stage, b.Sandbox,
+                    b.Advance, b.PaidUtc, b.Reference, b.SettlementReference,
+                    b.Payments.OrderBy(p => p.Id).Select(p => new StatementGatewayPayment(p.Reference, p.RentInvoiceId,
+                        p.Status, p.Amount, p.PaidUtc, p.RefundDue, p.RefundReceipt)).ToList())).AsSplitQuery().ToListAsync(cancel);
+            page = page with { Leases = leases, Bookings = bookings };
+        }
+        return View(page);
     }
 }

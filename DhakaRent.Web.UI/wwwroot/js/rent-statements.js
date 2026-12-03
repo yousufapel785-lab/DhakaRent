@@ -43,7 +43,13 @@
             text(report, '[data-owner]'), text(report, '[data-scope]'), text(report, '[data-period-label]'),
             { text: text(report, '[data-report-note]'), margin: [0, 6, 0, 6], fontSize: 9 }
         ];
-        if (!singleMonth) content.push(...lines(report, '[data-total]').map(t => ({ text: t, bold: true })));
+        if (!singleMonth) {
+            content.push(...lines(report, '[data-total]').map(t => ({ text: t, bold: true })));
+            for (const section of report.querySelectorAll('[data-history-section]')) {
+                content.push({ text: text(section, 'h3'), bold: true, margin: [0, 10, 0, 3] });
+                content.push(...lines(section, '[data-history-row]').map(row => row.replace(/\s+/g, ' ')));
+            }
+        }
         const months = singleMonth ? [singleMonth] : report.querySelectorAll('[data-statement-month]');
         for (const month of months) {
             content.push({ text: text(month, 'h3'), fontSize: 15, bold: true, margin: [0, 12, 0, 3] },
