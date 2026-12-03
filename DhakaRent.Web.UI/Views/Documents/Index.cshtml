@@ -17,7 +17,7 @@
     </form>
 }else if(ViewData["UploadsEnabled"] is false){<p class="alert alert-info">Document uploads are awaiting publication of the site's retention policy.</p>}
 @foreach(var d in Model){
-    <section class="card card-body mb-3"><h2 class="h5">@(d.LeaseAgreementId.HasValue?$"Agreement for lease #{d.LeaseAgreementId}":"Tenant profile document") · #@d.Id</h2>
+    <section id="document-@d.Id" class="card card-body mb-3"><h2 class="h5">@(d.LeaseAgreementId.HasValue?$"Agreement for lease #{d.LeaseAgreementId}":"Tenant profile document") · #@d.Id</h2>
         <p>Submitted @d.SubmittedUtc.ToString("yyyy-MM-dd") · Expires @d.ExpiresUtc.ToString("yyyy-MM-dd")</p>
         @if(d.Purpose==DocumentPurpose.TenantProfile){<p>Internal review: @d.Review</p>}
         <a asp-action="Download" asp-route-id="@d.Id">Download PDF</a>

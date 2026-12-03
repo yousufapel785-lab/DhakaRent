@@ -5,6 +5,8 @@
 
 <section class="py-4">
     <h1>Tenant dashboard</h1>
+    @await Component.InvokeAsync("DashboardNotifications")
+
     <div class="card mt-4"><div class="card-body">
         <h2>Find a rental</h2>
         <p class="text-muted">Search reviewed listings by neighborhood, budget, and property type.</p>

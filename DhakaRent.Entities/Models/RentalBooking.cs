@@ -39,6 +39,7 @@ public class RentalBooking
     public DateTime? PaidUtc { get; set; }
     public bool TenantConfirmed { get; set; }
     public bool OwnerConfirmed { get; set; }
+    public DateTime? LeaseConfirmedUtc { get; set; }
     public int? LeaseId { get; set; }
     [MaxLength(100)] public string? SettlementReference { get; set; }
     public List<BookingEvent> Events { get; set; } = [];

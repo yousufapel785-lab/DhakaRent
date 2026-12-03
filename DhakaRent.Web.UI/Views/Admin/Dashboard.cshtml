@@ -17,6 +17,7 @@
             </p>
         </div>
     </div>
+    @await Component.InvokeAsync("DashboardNotifications")
 
     <a asp-controller="Subscriptions" asp-action="Index" class="btn btn-outline-primary mb-3">Review subscription payments</a>
 

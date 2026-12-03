@@ -8,7 +8,10 @@
     if (User.IsInRole("Admin") || User.IsInRole("PropertyOwner"))
         workspace.Add((User.IsInRole("Admin") ? "Subscription payments" : "Rent accounting", "Subscriptions", "Index", "clipboard-list"));
     if (User.IsInRole("Tenant") || User.IsInRole("PropertyOwner") || User.IsInRole("Admin"))
+    {
+        workspace.Add(("Notifications", "Notifications", "Index", "clipboard-list"));
         workspace.Add(("Rental bookings", "Bookings", "Index", "house"));
+    }
     if (User.IsInRole("Admin"))
     {
         workspace.Add(("Dashboard", "Admin", "Dashboard", "layout-dashboard"));

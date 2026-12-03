@@ -181,7 +181,10 @@ with sync_playwright() as pw:
     page.locator("#Email").fill(admin_email)
     page.locator("#Password").fill(admin_password)
     page.locator("main button[type=submit]").click()
-    visit("/Admin/ReviewProperty/1")
+    visit("/Admin/Dashboard")
+    page.get_by_role("link", name="All notifications").click()
+    page.locator("main").get_by_role("link", name="Garden apartment · Pending").click()
+    assert "/Admin/ReviewProperty/1" in page.url
     page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Approve Property").click()
     assert guest.get(image_url).status == 200
@@ -204,7 +207,12 @@ with sync_playwright() as pw:
     booking_url = page.url
     assert "Awaiting owner response" in page.locator("main").inner_text()
     login(owner)
-    visit(booking_url)
+    visit("/PropertyOwner/Dashboard")
+    page.get_by_role("link", name="All notifications").click()
+    page.locator("main").get_by_role("button", name="Mark all as read").click()
+    assert page.locator("main strong").filter(has_text="New").count() == 0
+    page.get_by_role("link", name="Booking #1 · Tenant accepted", exact=False).click()
+    assert page.url == booking_url
     approve_booking = page.get_by_role("button", name="Confirm availability and request payment")
     if approve_booking.count():
         approve_booking.click()

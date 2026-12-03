@@ -15,6 +15,8 @@
             + Add New Property
         </a>
     </div>
+    @await Component.InvokeAsync("DashboardNotifications")
+
 
     
     
@@ -151,7 +153,7 @@
                         <tbody>
                             @foreach (var property in Model.Properties)
                             {
-                                <tr>
+                                <tr id="listing-@property.Id">
                                     <td>@property.Id</td>
                                     <td>@property.Title</td>
                                     <td>@property.Area</td>

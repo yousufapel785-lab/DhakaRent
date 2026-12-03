@@ -96,6 +96,7 @@ builder.Services.AddScoped<DhakaRent.Web.UI.Services.CommunicationDirectory>();
 builder.Services.AddSingleton<DhakaRent.Web.UI.Services.DhakaRentEstimator>();
 builder.Services.AddScoped<DhakaRent.Web.UI.Services.ListingAssets>();
 builder.Services.AddHostedService<DhakaRent.Web.UI.Services.RentalSchedule>();
+builder.Services.AddScoped<DhakaRent.Web.UI.Services.NotificationFeed>();
 builder.Services.AddScoped<IRentalOperations, RentalOperations>();
 builder.Services.AddControllersWithViews(options => options.Filters.Add<DhakaRent.Web.UI.Services.ConcurrencyFilter>());
 

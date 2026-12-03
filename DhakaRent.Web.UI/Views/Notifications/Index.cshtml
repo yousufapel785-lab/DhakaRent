@@ -1,0 +1,13 @@
+@model DhakaRent.Web.UI.Services.NoticePage
+@{ ViewData["Title"] = "Notifications"; }
+<h1>Notifications</h1>
+@if (Model.Page == 1 && Model.Items.Count > 0 && (Model.ReadThrough == null || Model.Items[0].At > Model.ReadThrough))
+{
+    <form asp-action="MarkRead" method="post" class="mb-3">
+        <input type="hidden" name="through" value="@Model.Items[0].At.ToString("O")" />
+        <button type="submit" class="btn btn-outline-primary">Mark all as read</button>
+    </form>
+}
+<partial name="_NoticeList" model="Model" />
+@if (Model.Page > 1) { <a asp-action="Index" asp-route-page="@(Model.Page-1)">Newer updates</a> }
+@if (Model.More) { <a asp-action="Index" asp-route-page="@(Model.Page+1)">Older updates</a> }

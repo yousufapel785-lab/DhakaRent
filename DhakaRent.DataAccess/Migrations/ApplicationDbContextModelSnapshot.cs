@@ -63,6 +63,9 @@ namespace DhakaRent.DataAccess.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<DateTime?>("NotificationsReadThroughUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("nvarchar(max)");
 
@@ -486,6 +489,9 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<DateOnly?>("AgreedUntil")
                         .HasColumnType("date");
+
+                    b.Property<bool>("AwaitingHandover")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("Deposit")
                         .HasColumnType("decimal(18,2)");
@@ -1164,6 +1170,9 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<bool>("HoldsUnit")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LeaseConfirmedUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int?>("LeaseId")
                         .HasColumnType("int");

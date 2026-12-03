@@ -9,6 +9,7 @@ public class LeaseAgreement
     public int UnitId { get; set; }
     public RentalUnit Unit { get; set; } = null!;
     [MaxLength(450)] public string TenantId { get; set; } = "";
+    public bool AwaitingHandover { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public DateOnly? AgreedUntil { get; set; }

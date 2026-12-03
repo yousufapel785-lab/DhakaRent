@@ -8,6 +8,7 @@
     var today = DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd");
 }
 <h1>Leases and billing</h1>
+@await Component.InvokeAsync("UpcomingLeases")
 <partial name="_SuccessMessage" />
 @if (ViewData["Notices"] is List<string> notices && notices.Count > 0)
 {
@@ -21,6 +22,7 @@
     @if (!canBill) { <p class="alert alert-light">For invoicing on manually created leases, <a asp-controller="Subscriptions" asp-action="Index">start your trial or renew Rent accounting</a>. You can still record payments on existing bills.</p> }
     <a asp-action="Export" class="btn btn-outline-primary mb-3">Download rent report</a>
     <details class="card mb-4 p-3"><summary>Start a lease</summary>
+        <p>For an online booking, open the paid application in Rental bookings to confirm its prefilled lease.</p>
         <form asp-action="Start" method="post" class="desk-form">
             <label>Vacant unit<select required name="unitId" asp-items="@(ViewData["Units"] as IEnumerable<SelectListItem>)" class="form-select"><option value="">Choose unit</option></select></label>
             <label>Registered tenant email<input required type="email" name="tenantEmail" /></label>
@@ -39,7 +41,7 @@
     @foreach (var lease in group)
     {
         <section class="card card-body mb-3">
-            <h3>Unit @lease.Unit.UnitNumber · Lease #@lease.Id</h3>
+            <h3 id="lease-@lease.Id">Unit @lease.Unit.UnitNumber · Lease #@lease.Id</h3>
             <p>@lease.StartDate.ToString("dd MMM yyyy") – @(lease.EndDate?.ToString("dd MMM yyyy") ?? "Active") · Rent ৳@lease.MonthlyRent.ToString("N2") · @(lease.LastMonthPrepaid ? "Final month prepaid" : "Deposit") ৳@lease.Deposit.ToString("N2") · Due day @lease.DueDay</p>
             @if (lease.LastMonthPrepaid)
             {
@@ -101,7 +103,7 @@
             }
             @foreach (var bill in lease.Invoices.OrderByDescending(i => i.Month))
             {
-                <hr /><h4>@bill.Month.ToString("MMMM yyyy") · Invoice #@bill.Id</h4>
+                <hr /><h4 id="bill-@bill.Id">@bill.Month.ToString("MMMM yyyy") · Invoice #@bill.Id</h4>
                 @if (lease.LastMonthPrepaid && ((Dictionary<int,int>)ViewBag.BookingIds).TryGetValue(lease.Id, out var bookingId))
                 {
                     <a asp-controller="Bookings" asp-action="Details" asp-route-id="@bookingId" asp-fragment="@($"invoice-{bill.Id}")">@(owner ? "View payment history" : "View bill and pay online")</a>
@@ -122,7 +124,7 @@
             <hr /><h4>Maintenance</h4>
             @foreach (var ticket in lease.Tickets)
             {
-                <p>#@ticket.Id · @ticket.Description · @(ticket.CompletedAtUtc.HasValue ? "Completed" : ticket.StartedUtc.HasValue ? "In progress" : "Open")</p>
+                <p id="ticket-@ticket.Id">#@ticket.Id · @ticket.Description · @(ticket.CompletedAtUtc.HasValue ? "Completed" : ticket.StartedUtc.HasValue ? "In progress" : "Open")</p>
                 @if (ticket.CompletedAtUtc.HasValue) { <p>Repair expense ৳@ticket.Expense.ToString("N2")</p> }
                 else if (owner)
                 {

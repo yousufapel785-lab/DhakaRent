@@ -78,10 +78,30 @@
         <partial name="_CollectPayment" model='@((b.Id, (int?)null, b.MonthlyRent, "Pay agreement advance"))' />
     }
 }
+@if (owner && b.DirectTerms && b.Stage == BookingStage.AdvanceVerified && advancePaid)
+{
+    <section class="card card-body mb-3" id="lease-review">
+        <h2 class="h4">@(b.LeaseConfirmedUtc.HasValue ? "Confirmed lease" : "Review lease")</h2>
+        <dl class="row">
+            <dt class="col-sm-4">Registered tenant</dt><dd class="col-sm-8">@people[b.TenantId] · @ViewBag.TenantEmail</dd>
+            <dt class="col-sm-4">Home</dt><dd class="col-sm-8">@b.Unit.Floor.Building.Name · Floor @b.Unit.Floor.FloorNumber · Unit @b.Unit.UnitNumber<br />@b.Address</dd>
+            <dt class="col-sm-4">Move-in and residents</dt><dd class="col-sm-8">@b.MoveIn.ToString("dd MMM yyyy") · @b.Occupants resident(s)</dd>
+            <dt class="col-sm-4">Monthly rent</dt><dd class="col-sm-8">৳@b.MonthlyRent.ToString("N2") · Due on the 10th</dd>
+            <dt class="col-sm-4">First rent credit paid</dt><dd class="col-sm-8">৳@b.Advance.ToString("N2") · @b.Reference</dd>
+            <dt class="col-sm-4">Final rent prepaid</dt><dd class="col-sm-8">৳@b.MonthlyRent.ToString("N2")</dd>
+        </dl>
+        @if (!b.LeaseConfirmedUtc.HasValue && active)
+        {
+            <form asp-action="ConfirmLease" asp-route-id="@b.Id" method="post"><button class="btn btn-primary">Confirm lease</button></form>
+        }
+    </section>
+}
+@if (b.LeaseConfirmedUtc.HasValue)
+{ <p>Lease confirmed @b.LeaseConfirmedUtc.Value.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka).</p> }
 @if (b.Stage == BookingStage.AdvanceVerified)
 {
     <p>Keys delivered · @(b.OwnerConfirmed ? "Confirmed" : "Waiting for owner")<br />Keys received · @(b.TenantConfirmed ? "Confirmed" : "Waiting for tenant")</p>
-    @if ((tenant && !b.TenantConfirmed || owner && !b.OwnerConfirmed) && active && b.MoveIn <= OwnerSubscription.Today && (!b.DirectTerms || advancePaid))
+    @if ((tenant && !b.TenantConfirmed || owner && !b.OwnerConfirmed) && active && b.MoveIn <= OwnerSubscription.Today && (!b.DirectTerms || advancePaid && b.LeaseConfirmedUtc.HasValue))
     {
         <form asp-action="Decide" asp-route-id="@b.Id" method="post"><button class="btn btn-primary" name="command" value="keys">@(tenant ? "I have received the keys" : "I have delivered the keys")</button></form>
     }

@@ -115,6 +115,10 @@ namespace DhakaRent.DataAccess.Context
             builder.Entity<Property>().Property(p => p.UpdatedAt).IsConcurrencyToken();
             builder.Entity<LeaseAgreement>().HasOne<ApplicationUser>().WithMany().HasForeignKey(l => l.TenantId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<LeaseAgreement>().HasOne(l => l.Unit).WithMany().HasForeignKey(l => l.UnitId).OnDelete(DeleteBehavior.Restrict);
+            // Operational billing and occupancy queries begin at physical handover.
+            builder.Entity<LeaseAgreement>().HasQueryFilter(l => !l.AwaitingHandover);
+            builder.Entity<RentInvoice>().HasQueryFilter(i => !i.Lease.AwaitingHandover);
+            builder.Entity<ManualPayment>().HasQueryFilter(p => !p.Invoice.Lease.AwaitingHandover);
             builder.Entity<LeaseAgreement>().HasIndex(l => l.UnitId).IsUnique().HasFilter("[EndDate] IS NULL");
             builder.Entity<RentInvoice>().HasIndex(i => new { i.LeaseAgreementId, i.Month }).IsUnique();
             builder.Entity<RentInvoice>().HasOne(i => i.Lease).WithMany(l => l.Invoices).HasForeignKey(i => i.LeaseAgreementId).OnDelete(DeleteBehavior.Restrict);

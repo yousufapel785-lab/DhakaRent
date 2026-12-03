@@ -27,7 +27,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
             throw new ArgumentException("Choose a vacant unit, a start date up to today and a due day from 1 to 28.");
         if (await db.Leases.AnyAsync(l => l.UnitId == unitId && (l.EndDate == null || l.EndDate >= start)))
             throw new ArgumentException("These dates overlap an existing lease.");
-        db.Leases.Add(new LeaseAgreement
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var lease = new LeaseAgreement
         {
             UnitId = unitId,
             TenantId = tenantId,
@@ -35,9 +36,13 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
             MonthlyRent = rent,
             Deposit = deposit,
             DueDay = dueDay
-        });
+        };
+        db.Leases.Add(lease);
         unit.OccupancyStatus = UnitOccupancyStatus.Occupied;
         await db.SaveChangesAsync();
+        db.Add(new RentalNotice { UserId = tenantId, EventKey = $"lease-{lease.Id}-started", Message = $"Lease #{lease.Id} recorded for unit {unit.UnitNumber}." });
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     public async Task ApplyFinalRentAsync(string ownerId, int leaseId)
@@ -49,6 +54,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         var today = Today;
         await CreditFinalRent(lease, new DateOnly(today.Year, today.Month, 1));
         lease.TermRevision++;
+        db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"lease-{leaseId}-credit",
+            Message = $"Final rent advance applied for {today:MMMM yyyy} on lease #{leaseId}." });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }
@@ -87,6 +94,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         lease.NextRentInvoiceMonth = null;
         lease.TermRevision++;
         lease.Unit.OccupancyStatus = UnitOccupancyStatus.Vacant;
+        db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"lease-{leaseId}-ended",
+            Message = $"Move-out recorded for lease #{leaseId} on {end:dd MMM yyyy}." });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
     }
@@ -131,6 +140,9 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         }
         invoice.UtilitiesPosted = true;
         invoice.Revision = Guid.NewGuid();
+        await db.SaveChangesAsync();
+        db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"bill-{invoice.Id}-{invoice.Revision:N}",
+            Message = $"Invoice #{invoice.Id} for {month:MMMM yyyy} is ready with its itemized charges." });
         await db.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();
     }

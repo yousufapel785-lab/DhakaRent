@@ -115,7 +115,15 @@ async Task<TenancyPayment> Collect(int id,string who,int? bill,decimal expected)
     await Booking("","").Notify(payment.Reference,"receipt");
     return payment;
 }
+await Booking("owner","PropertyOwner").ConfirmLease(2);
+Expect((await Row(2)).LeaseId == null,"Unpaid advance produced a lease.");
 await Collect(2,"two",null,17500);
+Expect(await Booking("one","Tenant").ConfirmLease(2) is NotFoundResult,"Other user signed a lease.");
+await Booking("owner","PropertyOwner").ConfirmLease(2);
+var signed = (await Row(2)).LeaseId;
+await Booking("owner","PropertyOwner").ConfirmLease(2);
+Expect(signed != null && await db.Leases.IgnoreQueryFilters().CountAsync() == 1 &&
+    !await db.Leases.AnyAsync() && !await db.Invoices.AnyAsync(),"Duplicate signature or early billing.");
 await Decide(2,"owner","PropertyOwner","keys");
 await Decide(2,"two","Tenant","keys");
 var lease = await db.Leases.AsNoTracking().SingleAsync();
@@ -164,6 +172,7 @@ await Pay(4,"one");
 provider.Reference = (await Row(4)).Reference;
 await Booking("","").Notify(provider.Reference,"receipt");
 await Collect(4,"one",null,15000);
+await Booking("owner","PropertyOwner").ConfirmLease(4);
 await Decide(4,"one","Tenant","keys");
 await Decide(4,"owner","PropertyOwner","keys");
 provider.Expected=1000;
@@ -199,6 +208,32 @@ Expect(finalBill.Balance == 750 && finalBill.Charges.Count(c=>c.Amount == -20000
     finalLease.AdvanceRefundDue == 0, "Final advance must cover rent exactly once and leave utilities payable.");
 var printable = (ViewResult)await Booking("owner","PropertyOwner").Receipt(2,rentPayment.Id,true);
 Expect(printable.Model is RentalReceipt { Amount: 17500, Owner: "owner", Tenant: "two", Sandbox: false }, "Incorrect printable receipt.");
+// The owner can sign before move-in. A refund closes that agreement without charging rent.
+config["SslCommerz:Mode"] = "Live";
+config["RentalBookings:LiveCollectionsEnabled"] = "true";
+gateway = new SslCommerzGateway(http,config,db,protector);
+provider.Risk = "0";
+await Booking("one","Tenant").Apply(listing.Id,today.AddDays(5),1,true);
+await Approve(6);
+await Pay(6,"one");
+provider.Reference = (await Row(6)).Reference;
+await Booking("","").Notify(provider.Reference,"receipt");
+await Collect(6,"one",null,15000);
+await Booking("owner","PropertyOwner").ConfirmLease(6);
+var future = await Row(6);
+Expect(future.LeaseId.HasValue && future.Unit.OccupancyStatus == UnitOccupancyStatus.Reserved,"Future lease did not preserve reservation.");
+await Decide(6,"one","Tenant","keys");
+Expect(!(await Row(6)).TenantConfirmed,"Early key handover accepted.");
+await Decide(6,"owner","PropertyOwner","refund");
+var cancelledAgreement = await db.Leases.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.Id == future.LeaseId);
+Expect(cancelledAgreement.EndDate.HasValue && !await db.Invoices.AnyAsync(i => i.LeaseAgreementId == future.LeaseId) &&
+    (await Row(6)).Unit.OccupancyStatus == UnitOccupancyStatus.Vacant,"Refunded agreement kept a hold or charged rent.");
+var feed = new NotificationFeed(db);
+var otherFeed = await feed.GetAsync(Booking("one","Tenant").User,1,100,default);
+Expect(!otherFeed.Items.Any(n => (n.Kind == "booking" || n.Kind == "collection") && n.Target == 2),
+    "Another tenant's booking leaked into notifications.");
+var adminFeed = await feed.GetAsync(Booking("admin","Admin").User,1,100,default);
+Expect(!adminFeed.Items.Any(n => n.Kind is "booking" or "collection" or "message"), "Private activity leaked into admin notifications.");
 Console.WriteLine("Booking applications, ownership, protected inventory, verified and late payments, handover, settlement, moderation and audit passed.");
 
 sealed class FakeGateway : HttpMessageHandler
