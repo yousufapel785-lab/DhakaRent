@@ -476,6 +476,14 @@ namespace DhakaRent.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal>("AdvanceRefundDue")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("AdvanceRefundReceipt")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<DateOnly?>("AgreedUntil")
                         .HasColumnType("date");
 
@@ -492,6 +500,12 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("date");
+
+                    b.Property<DateOnly?>("FinalRentCreditMonth")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("LastMonthPrepaid")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("MonthlyRent")
                         .HasColumnType("decimal(18,2)");
@@ -697,6 +711,39 @@ namespace DhakaRent.DataAccess.Migrations
                     b.HasIndex("BuildingId");
 
                     b.ToTable("OperatingExpenses");
+                });
+
+            modelBuilder.Entity("DhakaRent.Entities.Models.OwnerGatewayStore", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ProtectedPassword")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("StoreId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "StoreId")
+                        .IsUnique();
+
+                    b.ToTable("OwnerGatewayStore");
                 });
 
             modelBuilder.Entity("DhakaRent.Entities.Models.OwnerSubscription", b =>
@@ -1041,6 +1088,9 @@ namespace DhakaRent.DataAccess.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("UtilitiesPosted")
+                        .HasColumnType("bit");
+
                     b.HasKey("Id");
 
                     b.HasIndex("LeaseAgreementId", "Month")
@@ -1106,6 +1156,9 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("DirectTerms")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("ExpiresUtc")
                         .HasColumnType("datetime2");
 
@@ -1122,6 +1175,10 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<DateTime?>("ListingVersion")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("MerchantStore")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("MonthlyRent")
                         .HasColumnType("decimal(18,2)");
@@ -1378,6 +1435,63 @@ namespace DhakaRent.DataAccess.Migrations
                         .IsUnique();
 
                     b.ToTable("SubscriptionMonth");
+                });
+
+            modelBuilder.Entity("DhakaRent.Entities.Models.TenancyPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<DateTime?>("PaidUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal>("RefundDue")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("RefundReceipt")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("RentInvoiceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RentalBookingId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.HasIndex("RentInvoiceId")
+                        .IsUnique()
+                        .HasFilter("[RentInvoiceId] IS NOT NULL AND [Status] = 0");
+
+                    b.HasIndex("RentalBookingId")
+                        .IsUnique()
+                        .HasFilter("[RentInvoiceId] IS NULL AND [Status] = 0");
+
+                    b.ToTable("TenancyPayment");
                 });
 
             modelBuilder.Entity("DhakaRent.Entities.Models.ViewingRequest", b =>
@@ -1734,6 +1848,15 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Navigation("Building");
                 });
 
+            modelBuilder.Entity("DhakaRent.Entities.Models.OwnerGatewayStore", b =>
+                {
+                    b.HasOne("DhakaRent.DataAccess.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DhakaRent.Entities.Models.OwnerSubscription", b =>
                 {
                     b.HasOne("DhakaRent.DataAccess.Identity.ApplicationUser", null)
@@ -1933,6 +2056,24 @@ namespace DhakaRent.DataAccess.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DhakaRent.Entities.Models.TenancyPayment", b =>
+                {
+                    b.HasOne("DhakaRent.Entities.Models.RentInvoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("RentInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DhakaRent.Entities.Models.RentalBooking", "Booking")
+                        .WithMany("Payments")
+                        .HasForeignKey("RentalBookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("Invoice");
+                });
+
             modelBuilder.Entity("DhakaRent.Entities.Models.ViewingRequest", b =>
                 {
                     b.HasOne("DhakaRent.Entities.Models.Property", null)
@@ -2048,6 +2189,8 @@ namespace DhakaRent.DataAccess.Migrations
             modelBuilder.Entity("DhakaRent.Entities.Models.RentalBooking", b =>
                 {
                     b.Navigation("Events");
+
+                    b.Navigation("Payments");
                 });
 #pragma warning restore 612, 618
         }

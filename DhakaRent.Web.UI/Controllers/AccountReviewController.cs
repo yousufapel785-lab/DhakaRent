@@ -72,7 +72,7 @@ public class AccountReviewController(ApplicationDbContext db) : Controller
                 {
                     if (b.PaidUtc.HasValue) b.Stage = BookingStage.Disputed;
                     else { b.Stage = BookingStage.Cancelled; b.Release(); }
-                    b.Record("Administrator", "Account suspended. " + (b.PaidUtc.HasValue ? "Payment frozen for review." : "Unpaid booking closed."));
+                    b.Record("Administrator", "Account suspended. " + (b.PaidUtc.HasValue ? "Booking paused for review." : "Unpaid booking closed."));
                 }
             }
             else

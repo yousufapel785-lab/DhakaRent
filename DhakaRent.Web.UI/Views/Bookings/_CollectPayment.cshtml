@@ -1,0 +1,8 @@
+@model (int BookingId, int? InvoiceId, decimal Amount, string Label)
+<form asp-controller="Bookings" asp-action="Collect" asp-route-id="@Model.BookingId" method="post" class="desk-form">
+    @if (Model.InvoiceId.HasValue) { <input type="hidden" name="invoiceId" value="@Model.InvoiceId" /> }
+    <label>Billing mobile<input type="tel" name="phone" autocomplete="tel" required /></label>
+    <label>Billing address<input name="address" autocomplete="street-address" maxlength="50" required /></label>
+    <label>City<input name="city" autocomplete="address-level2" maxlength="50" required /></label>
+    <button class="btn btn-primary">@Model.Label · ৳@Model.Amount.ToString("N2")</button>
+</form>

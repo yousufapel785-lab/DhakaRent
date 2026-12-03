@@ -202,16 +202,10 @@ with sync_playwright() as pw:
     application.locator('[name=accepted]').check()
     application.locator("button").click()
     booking_url = page.url
-    assert "Awaiting listing verification" in page.locator("main").inner_text()
-    login(admin_email)
-    visit(booking_url)
-    form = page.locator('form').filter(has=page.get_by_role("button", name="Verify for owner approval"))
-    form.locator('[name=note]').fill("Independently checked fixture documents")
-    form.locator('[name=evidenceChecked]').check()
-    form.locator("button").click()
+    assert "Awaiting owner response" in page.locator("main").inner_text()
     login(owner)
     visit(booking_url)
-    approve_booking = page.get_by_role("button", name="Approve and reserve for 24 hours")
+    approve_booking = page.get_by_role("button", name="Confirm availability and request payment")
     if approve_booking.count():
         approve_booking.click()
         assert guest.get("/Properties/Details/1").status == 404

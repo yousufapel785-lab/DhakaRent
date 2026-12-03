@@ -20,7 +20,7 @@ public static class BookingWorkflow
             if (b.Stage == BookingStage.AdvanceVerified)
             {
                 b.Stage = BookingStage.Disputed;
-                b.Record("System", "Handover overdue. Funds frozen for administrator review.");
+                b.Record("System", "Handover overdue. Booking paused for review.");
             }
             else
             {
@@ -48,10 +48,7 @@ public static class BookingWorkflow
         var beforePayment = b.Stage is BookingStage.Applied or BookingStage.Reviewed or BookingStage.AwaitingAdvance;
         switch (command)
         {
-            case "verify" when admin && b.Stage == BookingStage.Applied && partiesActive && Matches(b) && b.MoveIn >= today:
-                b.Stage = BookingStage.Reviewed;
-                break;
-            case "approve" when owner && b.Stage == BookingStage.Reviewed && partiesActive && Matches(b) &&
+            case "approve" when owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && partiesActive && Matches(b) &&
                 b.MoveIn >= today && b.Unit.OccupancyStatus == UnitOccupancyStatus.Vacant:
                 b.Unit.OccupancyStatus = UnitOccupancyStatus.Reserved;
                 b.HoldsUnit = true;
@@ -65,12 +62,12 @@ public static class BookingWorkflow
             case "dispute" when (tenant || owner || admin) && b.Stage == BookingStage.AdvanceVerified:
                 b.Stage = BookingStage.Disputed;
                 break;
-            case "keys" when (tenant || owner) && partiesActive && Matches(b) && b.Stage == BookingStage.AdvanceVerified &&
+            case "keys" when (tenant || owner) && partiesActive && b.HoldsUnit && b.Unit.OccupancyStatus == UnitOccupancyStatus.Reserved && Matches(b) && b.Stage == BookingStage.AdvanceVerified &&
                 b.MoveIn <= today && !(tenant ? b.TenantConfirmed : b.OwnerConfirmed):
                 if (tenant) b.TenantConfirmed = true;
                 else b.OwnerConfirmed = true;
                 break;
-            case "refund" when admin && b.PaidUtc.HasValue && b.Stage is BookingStage.Disputed or BookingStage.AdvanceVerified:
+            case "refund" when (admin || owner && b.DirectTerms) && b.PaidUtc.HasValue && b.Stage is BookingStage.Disputed or BookingStage.AdvanceVerified:
                 b.Stage = BookingStage.RefundDue;
                 b.Release();
                 break;
@@ -78,12 +75,11 @@ public static class BookingWorkflow
                 throw new InvalidOperationException("This action is unavailable. Check the parties, listing, move-in date and current booking status.");
         }
         b.Record(actor, command switch {
-            "verify" => "Admin verified identity, ownership and unit evidence. " + reason,
             "approve" => "Owner approved. Unit reserved for 24 hours for payment.",
             "cancel" => "Request closed. " + reason,
             "keys" => tenant ? "Tenant confirmed receiving keys." : "Owner confirmed delivering keys.",
-            "refund" => "Admin authorized return of the advance to the tenant. " + reason,
-            _ => "Dispute opened. Owner payout frozen. " + reason
+            "refund" => "Refund authorized for the advance to the tenant. " + reason,
+            _ => "Dispute opened. Handover paused. " + reason
         });
     }
 }

@@ -72,6 +72,13 @@ namespace DhakaRent.DataAccess.Context
             base.OnModelCreating(builder);
 
 
+            builder.Entity<OwnerGatewayStore>().HasIndex(s => new { s.OwnerId, s.StoreId }).IsUnique();
+            builder.Entity<OwnerGatewayStore>().HasOne<ApplicationUser>().WithMany().HasForeignKey(s => s.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            var collections = builder.Entity<TenancyPayment>();
+            collections.HasOne(p => p.Invoice).WithMany().HasForeignKey(p => p.RentInvoiceId).OnDelete(DeleteBehavior.Restrict);
+            collections.HasIndex(p => p.Reference).IsUnique();
+            collections.HasIndex(p => p.RentalBookingId).IsUnique().HasFilter("[RentInvoiceId] IS NULL AND [Status] = 0");
+            collections.HasIndex(p => p.RentInvoiceId).IsUnique().HasFilter("[RentInvoiceId] IS NOT NULL AND [Status] = 0");
             var bookings = builder.Entity<RentalBooking>();
             bookings.HasOne(b => b.Unit).WithMany().OnDelete(DeleteBehavior.Restrict);
             bookings.HasOne(b => b.Property).WithMany().OnDelete(DeleteBehavior.Restrict);

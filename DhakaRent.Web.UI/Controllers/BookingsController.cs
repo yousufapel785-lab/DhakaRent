@@ -13,11 +13,11 @@ using Microsoft.EntityFrameworkCore;
 namespace DhakaRent.Web.UI.Controllers;
 
 [Authorize(Roles = "Admin,Tenant,PropertyOwner"), AutoValidateAntiforgeryToken, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class BookingsController(ApplicationDbContext db, SslCommerzGateway gateway, IConfiguration config) : Controller
+public partial class BookingsController(ApplicationDbContext db, SslCommerzGateway gateway, IConfiguration config) : Controller
 {
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private bool Admin => User.IsInRole("Admin");
-    private bool CheckoutEnabled => gateway.Enabled && (gateway.Sandbox || config.GetValue<bool>("RentalBookings:LiveCollectionsEnabled"));
+    private bool CheckoutEnabled(SslCommerzGateway merchant) => merchant.Enabled && (gateway.Sandbox || config.GetValue<bool>("RentalBookings:LiveCollectionsEnabled"));
     private IQueryable<RentalBooking> Bookings => db.Set<RentalBooking>().Include(b => b.Property).Include(b => b.Unit.Floor.Building);
     private IQueryable<RentalBooking> Mine => Bookings.Where(b => Admin || b.OwnerId == Actor || b.TenantId == Actor);
     private async Task<bool> PartiesActive(RentalBooking b) => await db.Users.CountAsync(u => !u.IsSuspended && (u.Id == b.OwnerId || u.Id == b.TenantId)) == 2;
@@ -41,14 +41,19 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
 
     public async Task<IActionResult> Details(int id)
     {
-        var b = await Mine.AsNoTracking().Include(x => x.Events).SingleOrDefaultAsync(x => x.Id == id);
+        var b = await Mine.AsNoTracking().AsSplitQuery().Include(x => x.Events).Include(x => x.Payments).SingleOrDefaultAsync(x => x.Id == id);
         if (b == null) return NotFound();
         var people = await db.Users.Where(u => u.Id == b.OwnerId || u.Id == b.TenantId)
             .ToDictionaryAsync(u => u.Id, u => u.FullName);
         ViewBag.People = people;
         ViewBag.ActiveParties = await PartiesActive(b);
-        ViewBag.CheckoutEnabled = CheckoutEnabled;
+        ViewBag.CheckoutEnabled = CheckoutEnabled(await gateway.ForRentalAsync(b));
         ViewBag.Sandbox = gateway.Sandbox;
+        ViewBag.Tenancy = b.DirectTerms && b.LeaseId.HasValue ? await db.Leases.AsNoTracking().SingleAsync(l => l.Id == b.LeaseId) : null;
+        ViewBag.Invoices = b.DirectTerms && b.LeaseId.HasValue
+            ? await db.Invoices.AsNoTracking().Include(i => i.Charges).Include(i => i.Payments)
+                .Where(i => i.LeaseAgreementId == b.LeaseId).OrderByDescending(i => i.Month).ToListAsync()
+            : new List<RentInvoice>();
         return View(b);
     }
 
@@ -67,8 +72,8 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
         if (existing != null) return Back(existing.Id, "You already have an application for this unit.");
         var b = new RentalBooking { PropertyId = p.Id, UnitId = p.Unit.Id, TenantId = Actor, OwnerId = p.OwnerId,
             ListingTitle = p.Title, Address = p.Address, ListingVersion = p.UpdatedAt, MonthlyRent = p.MonthlyRent,
-            MoveIn = moveIn, Occupants = occupants, Advance = RentalBooking.AdvanceFor(p.MonthlyRent) };
-        b.Record(Actor, "Tenant applied and accepted the refundable security deposit and handover terms.");
+            MoveIn = moveIn, Occupants = occupants, Advance = RentalBooking.ConfirmationAmount, DirectTerms = true };
+        b.Record(Actor, "Tenant accepted the booking credit, one-month prepaid final rent and monthly due date.");
         db.Add(b);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -76,21 +81,42 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
     }
 
     [HttpPost]
-    public async Task<IActionResult> Decide(int id, string command, string? note, bool evidenceChecked = false)
+    public async Task<IActionResult> Decide(int id, string command, string? note)
     {
         note = note?.Trim() ?? "";
-        if (command == "verify" && !evidenceChecked) return BadRequest("Confirm the listing and beneficiary evidence first.");
-        if (note.Length > 400 || (command is "verify" or "dispute" or "refund" or "cancel") && note.Length == 0)
+        if (note.Length > 400 || (command is "dispute" or "refund" or "cancel") && note.Length == 0)
             return BadRequest("Enter a reason or verification reference (up to 400 characters).");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var b = await Mine.SingleOrDefaultAsync(x => x.Id == id);
         if (b == null) return NotFound();
-        if (command == "approve" && !CheckoutEnabled)
+        if (command == "approve" && !CheckoutEnabled(await gateway.ForRentalAsync(b)))
             return Back(id, "Merchant checkout must be enabled before reserving the unit.");
         if (command == "approve" && await db.Leases.AnyAsync(l => l.UnitId == b.UnitId && (l.EndDate == null || l.EndDate >= b.MoveIn)))
             return Back(id, "Move-in overlaps an existing lease.");
+        if (command == "finish" && !b.DirectTerms && b.OwnerConfirmed && b.TenantConfirmed &&
+            (Actor == b.OwnerId || Actor == b.TenantId) && b.Stage == BookingStage.AdvanceVerified &&
+            BookingWorkflow.Matches(b) && await PartiesActive(b))
+        {
+            await CompleteHandover(b);
+            await tx.CommitAsync();
+            return Back(id, "Handover completed.");
+        }
+        if (command == "keys" && b.DirectTerms && !await db.Set<TenancyPayment>().AnyAsync(p => p.RentalBookingId == id &&
+            p.RentInvoiceId == null && p.Status == TenancyPaymentStatus.Verified && p.RefundDue == 0))
+            return Back(id, "Pay the one-month advance rent before confirming the lease.");
         try { BookingWorkflow.Decide(b, command, Actor, Admin, note, await PartiesActive(b)); }
         catch (InvalidOperationException e) { return Back(id, e.Message); }
+        if (command == "refund" && b.DirectTerms)
+        {
+            var deposits = await db.Set<TenancyPayment>().Where(p => p.RentalBookingId == b.Id && p.RentInvoiceId == null &&
+                p.PaidUtc != null).ToListAsync();
+            foreach (var deposit in deposits) deposit.RefundDue = deposit.Amount;
+        }
+        if (command == "approve")
+            db.Add(new RentalNotice { UserId = b.TenantId, EventKey = $"booking-approved-{b.Id}",
+                Message = $"Owner confirmed availability for {b.ListingTitle}. Open Rental bookings → #{b.Id} to pay ৳{b.Advance:N2}." });
+        if (command == "keys" && b.OwnerConfirmed && b.TenantConfirmed)
+            await CompleteHandover(b);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return Back(id, "Booking updated.");
@@ -101,7 +127,8 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
     {
         var b = await Bookings.SingleOrDefaultAsync(x => x.Id == id && x.TenantId == Actor);
         if (b == null) return NotFound();
-        if (!CheckoutEnabled || !await PartiesActive(b) || !BookingWorkflow.Matches(b) || b.Stage != BookingStage.AwaitingAdvance ||
+        var merchant = await gateway.ForRentalAsync(b);
+        if (!CheckoutEnabled(merchant) || !await PartiesActive(b) || !BookingWorkflow.Matches(b) || b.Stage != BookingStage.AwaitingAdvance ||
             !b.HoldsUnit || b.ExpiresUtc <= DateTime.UtcNow || b.Sandbox.HasValue && b.Sandbox != gateway.Sandbox)
             return Back(id, "Checkout unavailable. Check the hold deadline and booking status.");
         if (b.Sandbox.HasValue)
@@ -111,12 +138,13 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
             return Back(id, "Enter a Bangladesh mobile number, city and billing address.");
         var user = await db.Users.SingleAsync(u => u.Id == Actor);
         if (string.IsNullOrWhiteSpace(user.Email)) return Back(id, "An account email is required for checkout.");
-        b.Sandbox = gateway.Sandbox;
+        b.Sandbox = merchant.Sandbox;
+        if (b.DirectTerms) b.MerchantStore = merchant.StoreId;
         b.Record(Actor, gateway.Sandbox ? "Sandbox checkout initiated." : "Live merchant checkout initiated.");
         await db.SaveChangesAsync();
         try
         {
-            var url = await gateway.CheckoutAsync(b.Reference, b.Advance, true, user.FullName, user.Email, phone, address, city);
+            var url = await merchant.CheckoutAsync(b.Reference, b.Advance, true, user.FullName, user.Email, phone, address, city);
             if (url != null)
             {
                 b.CheckoutUrl = url;
@@ -139,7 +167,9 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
 
     private async Task<IActionResult> Callback(string? reference, string? validation, bool notification)
     {
-        if (reference?.Length != 28 || !reference.StartsWith("RB") || validation?.Length > 100) return BadRequest();
+        if (reference?.Length != 28 || validation?.Length > 100) return BadRequest();
+        if (reference.StartsWith("RC", StringComparison.Ordinal)) return await CollectionCallback(reference, validation, notification);
+        if (!reference.StartsWith("RB", StringComparison.Ordinal)) return BadRequest();
         var b = await Bookings.SingleOrDefaultAsync(x => x.Reference == reference && x.Sandbox != null);
         if (b == null) return NotFound();
         var ok = await Verify(b, validation);
@@ -159,9 +189,10 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
     private async Task<bool> Verify(RentalBooking b, string? validation)
     {
         if (b.PaidUtc.HasValue) return true;
-        if (!gateway.Enabled || b.Sandbox != gateway.Sandbox) return false;
+        var merchant = await gateway.ForRentalAsync(b);
+        if (!merchant.Enabled || b.Sandbox != merchant.Sandbox) return false;
         GatewayResult result;
-        try { result = await gateway.VerifyAsync(b.Reference, b.Advance, validation); }
+        try { result = await merchant.VerifyAsync(b.Reference, b.Advance, validation); }
         catch (Exception e) when (Unavailable(e)) { return false; }
         if (result == GatewayResult.Unconfirmed) return false;
         if (result == GatewayResult.Closed)
@@ -182,46 +213,49 @@ public class BookingsController(ApplicationDbContext db, SslCommerzGateway gatew
                 b.Stage = BookingStage.RefundDue;
                 b.Release();
             }
-            b.Record("Gateway", result == GatewayResult.Review ? "Authenticated advance flagged for risk review. Owner payout frozen." : $"Advance verified. {b.Stage}.");
+            b.Record("Gateway", result == GatewayResult.Review ? "Gateway flagged this payment for review." : $"Advance verified. {b.Stage}.");
         }
         b.CheckoutUrl = null;
         await db.SaveChangesAsync();
         return true;
     }
 
-    [HttpPost, Authorize(Roles = "Admin")]
-    public async Task<IActionResult> AuthorizePayout(int id)
+    private async Task CompleteHandover(RentalBooking b)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var b = await Bookings.SingleOrDefaultAsync(x => x.Id == id);
-        if (b == null) return NotFound();
-        if (!b.PaidUtc.HasValue || !b.HoldsUnit || !b.TenantConfirmed || !b.OwnerConfirmed ||
-            b.Stage != BookingStage.AdvanceVerified || !BookingWorkflow.Matches(b) || !await PartiesActive(b) ||
-            b.Unit.OccupancyStatus != UnitOccupancyStatus.Reserved)
-            return Back(id, "Both parties must confirm handover and the booking must be free of disputes.");
         if (b.Sandbox == true) b.Release();
         else
         {
             var lease = new LeaseAgreement { TenantId = b.TenantId, UnitId = b.UnitId, StartDate = b.MoveIn,
-                MonthlyRent = b.MonthlyRent, Deposit = b.Advance, DueDay = Math.Min(28, b.MoveIn.Day) };
+                MonthlyRent = b.MonthlyRent, Deposit = b.DirectTerms ? b.MonthlyRent : b.Advance,
+                DueDay = b.DirectTerms ? 10 : Math.Min(28, b.MoveIn.Day), LastMonthPrepaid = b.DirectTerms };
+            if (b.DirectTerms)
+            {
+                var month = new DateOnly(b.MoveIn.Year, b.MoveIn.Month, 1);
+                var first = new RentInvoice { Month = month, DueDate = b.MoveIn.Day > 10 ? b.MoveIn : month.AddDays(9) };
+                first.Charges.Add(new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent });
+                first.Payments.Add(new ManualPayment { Amount = Math.Min(b.Advance, lease.MonthlyRent),
+                    ConfirmedAtUtc = b.PaidUtc!.Value, ConfirmedBy = "SSLCOMMERZ", Reference = b.Reference });
+                lease.AdvanceRefundDue = Math.Max(0, b.Advance - lease.MonthlyRent);
+                lease.Invoices.Add(first);
+                lease.NextRentInvoiceMonth = month.AddMonths(1);
+            }
             db.Leases.Add(lease);
             b.Unit.OccupancyStatus = UnitOccupancyStatus.Occupied;
             b.HoldsUnit = false;
             await db.SaveChangesAsync();
             b.LeaseId = lease.Id;
         }
-        b.Stage = BookingStage.PayoutDue;
-        b.Record(Actor, b.Sandbox == true ? "Demo handover accepted. Simulated payout due." :
-            "Lease created. Owner payout authorized after both parties confirmed keys.");
+        b.Stage = b.DirectTerms ? BookingStage.Completed : BookingStage.PayoutDue;
+        b.Record(Actor, b.Sandbox == true ? "Demo handover complete." :
+            "Both parties confirmed the keys. Lease created.");
         await db.SaveChangesAsync();
-        await tx.CommitAsync();
-        return Back(id, "Handover recorded.");
+
     }
 
-    [HttpPost, Authorize(Roles = "Admin")]
+    [HttpPost, Authorize(Roles = "Admin,PropertyOwner")]
     public async Task<IActionResult> Settle(int id, string receipt)
     {
-        var b = await Bookings.SingleOrDefaultAsync(x => x.Id == id);
+        var b = await Bookings.SingleOrDefaultAsync(x => x.Id == id && (Admin || x.DirectTerms && x.OwnerId == Actor));
         if (b == null) return NotFound();
         if (b.Stage is not (BookingStage.RefundDue or BookingStage.PayoutDue) || !b.PaidUtc.HasValue ||
             string.IsNullOrWhiteSpace(receipt) || receipt.Trim().Length > 80) return BadRequest();

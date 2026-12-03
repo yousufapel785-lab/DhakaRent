@@ -15,6 +15,10 @@ public class LeaseAgreement
     [ConcurrencyCheck] public int TermRevision { get; set; }
     [ConcurrencyCheck] public DateOnly? NextRentInvoiceMonth { get; set; }
     [ConcurrencyCheck, MaxLength(500)] public string? DepositObligations { get; set; }
+    public DateOnly? FinalRentCreditMonth { get; set; }
+    public bool LastMonthPrepaid { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal AdvanceRefundDue { get; set; }
+    [ConcurrencyCheck, MaxLength(100)] public string? AdvanceRefundReceipt { get; set; }
     public int DueDay { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal MonthlyRent { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Deposit { get; set; }
@@ -28,6 +32,7 @@ public class RentInvoice
     public int LeaseAgreementId { get; set; }
     public LeaseAgreement Lease { get; set; } = null!;
     public DateOnly Month { get; set; }
+    public bool UtilitiesPosted { get; set; }
     public DateOnly DueDate { get; set; }
     [ConcurrencyCheck] public Guid Revision { get; set; } = Guid.NewGuid();
     public List<InvoiceCharge> Charges { get; set; } = [];

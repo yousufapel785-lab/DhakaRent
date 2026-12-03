@@ -40,33 +40,73 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         await db.SaveChangesAsync();
     }
 
+    public async Task ApplyFinalRentAsync(string ownerId, int leaseId)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var lease = await Owned(ownerId).SingleOrDefaultAsync(l => l.Id == leaseId);
+        if (lease == null || !lease.LastMonthPrepaid || lease.EndDate.HasValue || lease.FinalRentCreditMonth.HasValue)
+            throw new ArgumentException("Choose an active lease with an unused final-month advance.");
+        var today = Today;
+        await CreditFinalRent(lease, new DateOnly(today.Year, today.Month, 1));
+        lease.TermRevision++;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    private async Task CreditFinalRent(LeaseAgreement lease, DateOnly month)
+    {
+        var final = await db.Invoices.Include(i => i.Charges).Include(i => i.Payments)
+            .SingleOrDefaultAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month);
+        if (final == null)
+        {
+            final = new RentInvoice { LeaseAgreementId = lease.Id, Month = month, DueDate = month.AddDays(9),
+                Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }] };
+            var shares = await db.Set<SharedCharge>().Where(c => c.LeaseAgreementId == lease.Id && c.Month == month).ToListAsync();
+            foreach (var c in shares) final.Charges.Add(new InvoiceCharge { Description = $"Shared building expense #{c.OperatingExpenseId}", Amount = c.Amount });
+            db.Invoices.Add(final);
+        }
+        // Rent is settled first. Money already paid against final rent is returned, not applied to utilities.
+        var rentDue = Math.Max(0, lease.MonthlyRent - final.Payments.Sum(p => p.Amount));
+        var applied = Math.Min(lease.Deposit, rentDue);
+        if (applied > 0) final.Charges.Add(new InvoiceCharge { Description = "Final rent covered by lease advance", Amount = -applied });
+        lease.AdvanceRefundDue += lease.Deposit - applied;
+        final.Revision = Guid.NewGuid();
+        lease.FinalRentCreditMonth = month;
+    }
+
     public async Task EndAsync(string ownerId, int leaseId, DateOnly end)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var lease = await Owned(ownerId).Include(l => l.Unit).SingleOrDefaultAsync(l => l.Id == leaseId && l.EndDate == null);
         if (lease == null || end < lease.StartDate || end > Today ||
             await db.Invoices.AnyAsync(i => i.LeaseAgreementId == leaseId && i.Month > end))
             throw new ArgumentException("Choose an active lease and a valid move-out date covering all billed months.");
+        if (lease.LastMonthPrepaid && !lease.FinalRentCreditMonth.HasValue)
+            await CreditFinalRent(lease, new DateOnly(end.Year, end.Month, 1));
         lease.EndDate = end;
         lease.NextRentInvoiceMonth = null;
         lease.TermRevision++;
         lease.Unit.OccupancyStatus = UnitOccupancyStatus.Vacant;
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     public async Task BillAsync(string ownerId, int leaseId, DateOnly month, decimal water, decimal gas, decimal power, decimal service, MeterReading? meter = null)
     {
         await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
-        if (!await db.ActiveRentAccounting(Today).AnyAsync(s => s.OwnerId == ownerId))
-            throw new ArgumentException("Open Rent accounting to start your trial or renew before issuing a new invoice.");
         var lease = await Owned(ownerId).SingleOrDefaultAsync(l => l.Id == leaseId);
+        if (lease?.LastMonthPrepaid != true && !await db.ActiveRentAccounting(Today).AnyAsync(s => s.OwnerId == ownerId))
+            throw new ArgumentException("Open Rent accounting to start your trial or renew before issuing a new invoice.");
         month = new DateOnly(month.Year, month.Month, 1);
         if (lease == null || month < new DateOnly(lease.StartDate.Year, lease.StartDate.Month, 1) || month > lease.EndDate || month > Today)
             throw new ArgumentException("Choose a billing month within the lease, up to the current month.");
-        if (await db.Invoices.AnyAsync(i => i.LeaseAgreementId == leaseId && i.Month == month))
+        var existing = await db.Invoices.Include(i => i.Charges).SingleOrDefaultAsync(i => i.LeaseAgreementId == leaseId && i.Month == month);
+        if (existing != null && (!lease.LastMonthPrepaid || existing.UtilitiesPosted))
             throw new ArgumentException("An invoice already exists for this month.");
-        var invoice = new RentInvoice { LeaseAgreementId = leaseId, Month = month, DueDate = month.AddDays(lease.DueDay - 1) };
-        foreach (var (label, amount) in new[] { ("Rent", lease.MonthlyRent), ("Water", water), ("Gas", gas), ("Electricity", power), ("Service fee", service) })
+        var invoice = existing ?? new RentInvoice { LeaseAgreementId = leaseId, Month = month, DueDate = month.AddDays(lease.DueDay - 1),
+            Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }] };
+        foreach (var (label, amount) in new[] { ("Water", water), ("Gas", gas), ("Electricity", power), ("Service fee", service) })
         {
             Money(amount);
             if (amount > 0) invoice.Charges.Add(new InvoiceCharge { Description = label, Amount = amount });
@@ -82,10 +122,15 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
             Money(charge);
             invoice.Charges.Add(new InvoiceCharge { Description = FormattableString.Invariant($"Meter {meter.Previous:0.##} to {meter.Current:0.##} at {meter.Rate:0.##}"), Amount = charge });
         }
-        var shares = await db.Set<SharedCharge>().Where(s => s.LeaseAgreementId == leaseId && s.Month == month).ToListAsync();
-        foreach (var share in shares)
-            invoice.Charges.Add(new InvoiceCharge { Description = $"Shared building expense #{share.OperatingExpenseId}", Amount = share.Amount });
-        db.Invoices.Add(invoice);
+        if (existing == null)
+        {
+            var shares = await db.Set<SharedCharge>().Where(s => s.LeaseAgreementId == leaseId && s.Month == month).ToListAsync();
+            foreach (var share in shares)
+                invoice.Charges.Add(new InvoiceCharge { Description = $"Shared building expense #{share.OperatingExpenseId}", Amount = share.Amount });
+            db.Invoices.Add(invoice);
+        }
+        invoice.UtilitiesPosted = true;
+        invoice.Revision = Guid.NewGuid();
         await db.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();
     }

@@ -1,4 +1,7 @@
 using System.Globalization;
+using DhakaRent.DataAccess.Context;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
 using DhakaRent.Entities.Models;
 using Microsoft.AspNetCore.WebUtilities;
@@ -7,7 +10,7 @@ namespace DhakaRent.Web.UI.Services;
 
 public enum GatewayResult { Unconfirmed, Paid, Closed, Review }
 
-public class SslCommerzGateway(HttpClient client, IConfiguration config)
+public class SslCommerzGateway(HttpClient client, IConfiguration config, ApplicationDbContext? db = null, IDataProtectionProvider? protection = null)
 {
     // One request must use one store and mode throughout initiation or settlement.
     private readonly string mode = config["SslCommerz:Mode"] ?? "Sandbox";
@@ -15,6 +18,28 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config)
     private readonly string? password = config["SslCommerz:StorePassword"];
     private readonly string? baseUrl = config["SslCommerz:PublicBaseUrl"];
     private readonly bool configured = config.GetValue<bool>("SslCommerz:Enabled");
+    public string? StoreId => storeId;
+    internal const string RentalStorePurpose = "DhakaRent.OwnerGatewayStore.v1";
+    public async Task<SslCommerzGateway> ForRentalAsync(RentalBooking booking)
+    {
+        if (!booking.DirectTerms || (booking.Sandbox ?? Sandbox)) return this;
+        var store = db == null ? null : await db.Set<OwnerGatewayStore>().AsNoTracking()
+            .Where(s => s.OwnerId == booking.OwnerId && (booking.MerchantStore == null || s.StoreId == booking.MerchantStore))
+            .OrderByDescending(s => s.UpdatedUtc).ThenByDescending(s => s.Id).FirstOrDefaultAsync();
+        string? secret = null;
+        if (store != null && protection != null)
+        {
+            try { secret = protection.CreateProtector(RentalStorePurpose, store.OwnerId, store.StoreId).Unprotect(store.ProtectedPassword); }
+            catch (System.Security.Cryptography.CryptographicException) { /* The owner can reconnect after key loss. */ }
+        }
+        var id = store?.StoreId;
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["SslCommerz:Enabled"] = configured.ToString(), ["SslCommerz:Mode"] = mode,
+            ["SslCommerz:PublicBaseUrl"] = baseUrl, ["SslCommerz:StoreId"] = id, ["SslCommerz:StorePassword"] = secret
+        }).Build();
+        return new SslCommerzGateway(client, settings);
+    }
     public bool Sandbox => mode == "Sandbox";
     private string Host => Sandbox ? "sandbox.sslcommerz.com" : "securepay.sslcommerz.com";
     public bool Enabled => configured && mode is ("Sandbox" or "Live") &&
@@ -29,7 +54,7 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config)
         => CheckoutAsync(p.TransactionId, p.Amount, false, name, email, phone, address, city);
 
     public async Task<string?> CheckoutAsync(string reference, decimal amount, bool booking, string name, string email,
-        string phone, string address, string city)
+        string phone, string address, string city, string? product = null)
     {
         var root = baseUrl!.TrimEnd('/') + (booking ? "/Bookings/" : "/SslPayment/");
         var fields = Credentials();
@@ -47,7 +72,7 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config)
         fields["cus_country"] = "Bangladesh";
         fields["shipping_method"] = "NO";
         fields["num_of_item"] = "1";
-        fields["product_name"] = booking ? "Residential booking advance" : "30-day rent accounting";
+        fields["product_name"] = booking ? product ?? "Residential booking advance" : "30-day rent accounting";
         fields["product_category"] = booking ? "Rental deposit" : "Subscription";
         fields["product_profile"] = "non-physical-goods";
         using var content = new FormUrlEncodedContent(fields);
