@@ -1,0 +1,28 @@
+@model DhakaRent.Web.UI.ViewModels.RentalReceipt
+@{ Layout = null; }
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rental receipt · @Model.Reference</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+</head>
+<body class="container py-4">
+    <nav class="d-print-none mb-4"><a asp-action="Details" asp-route-id="@Model.BookingId">Back to booking</a>
+        <button type="button" class="btn btn-outline-success ms-3" onclick="window.print()">Print / Save as PDF</button></nav>
+    <main>
+        <p>DhakaRent AI · Booking #@Model.BookingId</p>
+        <h1>@(Model.Sandbox ? "Sandbox test receipt" : "Rental payment receipt")</h1>
+        <p>@Model.Listing<br />@Model.Address</p>
+        <dl>
+            <dt>Transaction reference</dt><dd>@Model.Reference</dd>
+            <dt>Verified in Dhaka time</dt><dd>@Model.DhakaTime.ToString("dd MMM yyyy, HH:mm")</dd>
+            <dt>Tenant</dt><dd>@Model.Tenant</dd>
+            <dt>Property owner</dt><dd>@Model.Owner</dd>
+            <dt>Payment for</dt><dd>@Model.Purpose</dd>
+            <dt>Amount</dt><dd>BDT @Model.Amount.ToString("N2")</dd>
+            <dt>Current status</dt><dd>@Model.Status</dd>
+        </dl>
+    </main>
+</body>
+</html>

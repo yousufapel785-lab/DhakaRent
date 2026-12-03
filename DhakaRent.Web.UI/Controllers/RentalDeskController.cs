@@ -28,6 +28,8 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             ViewData["Units"] = await inventory.VacantUnitsAsync(Actor);
             ViewData["CanBill"] = await db.ActiveRentAccounting(DhakaRent.Entities.Models.OwnerSubscription.Today).AnyAsync(p => p.OwnerId == Actor);
         }
+        ViewBag.BookingIds = await db.Set<DhakaRent.Entities.Models.RentalBooking>().Where(b => b.DirectTerms && b.LeaseId.HasValue &&
+            (owner ? b.OwnerId == Actor : b.TenantId == Actor)).ToDictionaryAsync(b => b.LeaseId!.Value, b => b.Id);
         return View(await operations.GetLeasesAsync(Actor, owner));
     }
 
@@ -39,6 +41,9 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             if (tenant == null || !await users.IsInRoleAsync(tenant, "Tenant")) throw new ArgumentException("Enter the registered tenant's email.");
             await operations.StartAsync(Actor, unitId, tenant.Id, start, rent, deposit, dueDay);
         });
+
+    [HttpPost, Authorize(Roles = "PropertyOwner")]
+    public Task<IActionResult> ApplyFinalRent(int leaseId) => Change(() => operations.ApplyFinalRentAsync(Actor, leaseId));
 
     [HttpPost, Authorize(Roles = "PropertyOwner")]
     public Task<IActionResult> End(int leaseId, DateOnly end) => Change(() => operations.EndAsync(Actor, leaseId, end));
@@ -92,10 +97,13 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             }
             lease.DepositObligations = depositObligations?.Trim();
             var today = DateTime.UtcNow.AddHours(6);
-            if (lease.EndDate.HasValue || stopAutomaticRent || (canBill && !automaticRent))
-                lease.NextRentInvoiceMonth = null;
-            else if (automaticRent)
-                lease.NextRentInvoiceMonth ??= new DateOnly(today.Year, today.Month, 1);
+            if (!lease.LastMonthPrepaid)
+            {
+                if (lease.EndDate.HasValue || stopAutomaticRent || (canBill && !automaticRent))
+                    lease.NextRentInvoiceMonth = null;
+                else if (automaticRent)
+                    lease.NextRentInvoiceMonth ??= new DateOnly(today.Year, today.Month, 1);
+            }
             await db.SaveChangesAsync();
         });
 
@@ -104,7 +112,7 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
     {
         var payment = await operations.ReceiptAsync(Actor, id);
         if (payment == null) return NotFound();
-        var receipt = $"DhakaRent — confirmed manual payment\nReceipt #{payment.Id}\nInvoice #{payment.RentInvoiceId} ({payment.Invoice.Month:yyyy-MM})\nAmount received: BDT {payment.Amount:N2}\nReference: {payment.Reference}\nConfirmed (UTC): {payment.ConfirmedAtUtc:u}\n";
+        var receipt = $"DhakaRent — confirmed rent payment\nReceipt #{payment.Id}\nInvoice #{payment.RentInvoiceId} ({payment.Invoice.Month:yyyy-MM})\nAmount received: BDT {payment.Amount:N2}\nReference: {payment.Reference}\nConfirmed (UTC): {payment.ConfirmedAtUtc:u}\n";
         return File(Encoding.UTF8.GetBytes(receipt), "text/plain; charset=utf-8", $"receipt-{payment.Id}.txt");
     }
 

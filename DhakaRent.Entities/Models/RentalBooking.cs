@@ -22,6 +22,9 @@ public class RentalBooking
     [MaxLength(300)] public string Address { get; set; } = "";
     [Column(TypeName = "decimal(18,2)")] public decimal MonthlyRent { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Advance { get; set; }
+    public bool DirectTerms { get; set; }
+    [MaxLength(100)] public string? MerchantStore { get; set; }
+    public List<TenancyPayment> Payments { get; set; } = [];
     public int Occupants { get; set; }
     public DateOnly MoveIn { get; set; }
     public DateTime? ListingVersion { get; set; }
@@ -42,13 +45,13 @@ public class RentalBooking
 
     [NotMapped] public string StatusLabel => Stage switch
     {
-        BookingStage.Applied => "Awaiting listing verification", BookingStage.Reviewed => "Awaiting owner approval",
+        BookingStage.Applied => "Awaiting owner response", BookingStage.Reviewed => "Awaiting owner approval",
         BookingStage.AwaitingAdvance => "Reserved · awaiting advance", BookingStage.AdvanceVerified => "Advance verified · awaiting handover",
-        BookingStage.Disputed => "Under review · payout frozen", BookingStage.PayoutDue => "Owner payout due",
+        BookingStage.Disputed => "Under review · handover paused", BookingStage.PayoutDue => "Owner payout due",
         BookingStage.RefundDue => "Tenant refund due", _ => Stage.ToString()
     };
 
-    public static decimal AdvanceFor(decimal rent) => Math.Min(1000m, rent);
+    public const decimal ConfirmationAmount = 1000m;
 
     public void Record(string actor, string detail)
     {

@@ -1,0 +1,18 @@
+@{ ViewData["Title"] = "Rental payment account"; }
+<h1>Rental payment account</h1>
+<partial name="_SuccessMessage" />
+@if (ViewBag.Sandbox)
+{
+    <p>Sandbox payments use the demo store. No money is transferred.</p>
+}
+else
+{
+    <p>Rental payments settle through your own SSLCOMMERZ merchant account. Use a store approved by your provider for rental collections.</p>
+    @if (ViewBag.StoreId != null) { <p>Current store · @ViewBag.StoreId</p> }
+    <form asp-action="Save" method="post" class="desk-form">
+        <label>Live store ID<input name="storeId" maxlength="100" required /></label>
+        <label>Store password<input type="password" name="password" maxlength="256" autocomplete="new-password" required /></label>
+        <button class="btn btn-primary">Save rental payment account</button>
+    </form>
+}
+<a asp-controller="Bookings" asp-action="Index">Rental bookings</a>

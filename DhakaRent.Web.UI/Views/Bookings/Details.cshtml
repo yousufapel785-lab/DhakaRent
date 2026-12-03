@@ -9,6 +9,7 @@
     var owner = b.OwnerId == actor;
     var people = (Dictionary<string,string>)ViewBag.People;
     bool active = ViewBag.ActiveParties;
+    var advancePaid = b.Payments.Any(p => p.RentInvoiceId == null && p.Status == TenancyPaymentStatus.Verified && p.RefundDue == 0);
     ViewData["Title"] = $"Booking #{b.Id}";
 }
 <h1>Booking #@b.Id · @b.ListingTitle</h1>
@@ -22,29 +23,27 @@
         <p><a asp-controller="AccountReview" asp-action="Details" asp-route-id="@b.TenantId">Tenant history</a> · <a asp-controller="AccountReview" asp-action="Details" asp-route-id="@b.OwnerId">Owner history</a></p>
     }
     <p>Move-in @b.MoveIn.ToString("dd MMM yyyy") · @b.Occupants resident(s) · Monthly rent ৳@b.MonthlyRent.ToString("N2")</p>
-    <p><strong>Refundable security deposit · ৳@b.Advance.ToString("N2")</strong><br />Payment reference · @b.Reference</p>
+    <p><strong>@(b.DirectTerms ? "Booking confirmation (credited to first rent)" : "Refundable security deposit") · ৳@b.Advance.ToString("N2")</strong><br />Payment reference · @b.Reference</p>
     @if (b.Sandbox == true) { <p>Sandbox simulation. No money changes hands and no live lease is created.</p> }
     @if (b.Stage == BookingStage.AwaitingAdvance)
     { <p>Exclusive payment deadline · @b.ExpiresUtc?.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
     @if (b.PaidUtc.HasValue) { <p>Advance verified @b.PaidUtc.Value.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
-    @if (b.LeaseId.HasValue) { <p>Lease #@b.LeaseId · Security deposit ৳@b.Advance · Rent due day @Math.Min(b.MoveIn.Day, 28)</p> }
+    @if (b.LeaseId.HasValue) { <p>Lease #@b.LeaseId · Advance ৳@(b.DirectTerms ? b.MonthlyRent : b.Advance) · Rent due day @(b.DirectTerms ? 10 : Math.Min(b.MoveIn.Day, 28))</p> }
+    @if (ViewBag.Tenancy is LeaseAgreement { EndDate: not null, AdvanceRefundDue: > 0 } ended)
+    {
+        <p>Unused advance to return · ৳@ended.AdvanceRefundDue.ToString("N2") · @(ended.AdvanceRefundReceipt ?? "Awaiting refund")</p>
+        @if (owner && ended.AdvanceRefundReceipt == null)
+        { <form asp-action="RecordRefund" asp-route-id="@b.Id" method="post" class="desk-form">
+            <label>Completed refund reference<input name="receipt" maxlength="100" required /></label><button>Record refund</button></form> }
+    }
     @if (b.SettlementReference != null) { <p>Settlement receipt · @b.SettlementReference</p> }
 </section>
-@if (admin && b.Stage == BookingStage.Applied && active)
+@if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && active && (bool)ViewBag.CheckoutEnabled)
 {
-    <form asp-action="Decide" asp-route-id="@b.Id" method="post" class="desk-form mb-3">
-        <input type="hidden" name="command" value="verify" />
-        <label>Verification record reference<input name="note" maxlength="400" required /></label>
-        <label><input type="checkbox" name="evidenceChecked" value="true" required /> I independently checked the owner's identity, authority to rent this unit, its address and the owner payout beneficiary.</label>
-        <button class="btn btn-primary">Verify for owner approval</button>
-    </form>
+    <form asp-action="Decide" asp-route-id="@b.Id" method="post"><button name="command" value="approve" class="btn btn-primary">Confirm availability and request payment</button></form>
 }
-@if (owner && b.Stage == BookingStage.Reviewed && active && (bool)ViewBag.CheckoutEnabled)
-{
-    <form asp-action="Decide" asp-route-id="@b.Id" method="post"><button name="command" value="approve" class="btn btn-primary">Approve and reserve for 24 hours</button></form>
-}
-@if (owner && b.Stage == BookingStage.Reviewed && !(bool)ViewBag.CheckoutEnabled)
-{ <p>Merchant checkout must be enabled before reserving the unit.</p> }
+@if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && !(bool)ViewBag.CheckoutEnabled)
+{ <p>Merchant checkout must be enabled before reserving the unit. <a asp-controller="RentalMerchant" asp-action="Index">Rental payment account</a></p> }
 @if (tenant && b.Stage == BookingStage.AwaitingAdvance && active && b.ExpiresUtc > DateTime.UtcNow)
 {
     @if (ViewBag.CheckoutEnabled && (b.Sandbox == null || b.Sandbox == (bool)ViewBag.Sandbox))
@@ -56,7 +55,7 @@
                 <label>Billing address<input name="address" maxlength="50" required autocomplete="street-address" /></label>
                 <label>City<input name="city" required maxlength="50" autocomplete="address-level2" /></label>
             }
-            <button class="btn btn-primary">@(b.Sandbox.HasValue ? "Resume existing checkout" : "Pay advance with SSLCOMMERZ") @((bool)ViewBag.Sandbox ? "(sandbox)" : "")</button>
+            <button class="btn btn-primary">@(b.Sandbox.HasValue ? "Resume existing checkout" : "Pay ৳" + b.Advance.ToString("N0") + " with SSLCOMMERZ") @((bool)ViewBag.Sandbox ? "(sandbox)" : "")</button>
         </form>
     }
     else { <p>Merchant checkout is unavailable. Do not send the owner money outside this booking.</p> }
@@ -65,24 +64,38 @@
 {
     <form asp-action="Check" asp-route-id="@b.Id" method="post"><button class="btn btn-outline-primary">Check payment status</button></form>
 }
+@if (b.PaidUtc.HasValue)
+{
+    <p><a asp-action="Receipt" asp-route-id="@b.Id" asp-route-printable="true">View / print booking receipt</a> · <a asp-action="Receipt" asp-route-id="@b.Id">Download text receipt</a></p>
+}
+@if (b.DirectTerms && b.Stage == BookingStage.AdvanceVerified)
+{
+    <h2 class="h4">Lease agreement · advance rent</h2>
+    <p>One month’s rent (৳@b.MonthlyRent.ToString("N2")) covers your final month’s rent. Monthly utilities remain payable. The booking payment is credited to your first rent invoice.</p>
+    @if (advancePaid) { <p>Agreement advance paid.</p> }
+    else if (tenant && active && (bool)ViewBag.CheckoutEnabled)
+    {
+        <partial name="_CollectPayment" model='@((b.Id, (int?)null, b.MonthlyRent, "Pay agreement advance"))' />
+    }
+}
 @if (b.Stage == BookingStage.AdvanceVerified)
 {
     <p>Keys delivered · @(b.OwnerConfirmed ? "Confirmed" : "Waiting for owner")<br />Keys received · @(b.TenantConfirmed ? "Confirmed" : "Waiting for tenant")</p>
-    @if ((tenant && !b.TenantConfirmed || owner && !b.OwnerConfirmed) && active && b.MoveIn <= OwnerSubscription.Today)
+    @if ((tenant && !b.TenantConfirmed || owner && !b.OwnerConfirmed) && active && b.MoveIn <= OwnerSubscription.Today && (!b.DirectTerms || advancePaid))
     {
         <form asp-action="Decide" asp-route-id="@b.Id" method="post"><button class="btn btn-primary" name="command" value="keys">@(tenant ? "I have received the keys" : "I have delivered the keys")</button></form>
     }
-    @if (admin && active && b.OwnerConfirmed && b.TenantConfirmed)
+    @if ((tenant || owner) && !b.DirectTerms && active && b.OwnerConfirmed && b.TenantConfirmed)
     {
-        <form asp-action="AuthorizePayout" asp-route-id="@b.Id" method="post"><button class="btn btn-primary">Accept handover and authorize owner payout</button></form>
+        <form asp-action="Decide" asp-route-id="@b.Id" method="post"><button class="btn btn-primary" name="command" value="finish">Complete handover</button></form>
     }
 }
 @{
     var actions = new List<(string Command, string Label)>();
     if (b.Stage is BookingStage.Applied or BookingStage.Reviewed or BookingStage.AwaitingAdvance)
         actions.Add(("cancel", "Close unpaid request"));
-    if (b.Stage == BookingStage.AdvanceVerified) actions.Add(("dispute", "Report a problem and freeze payout"));
-    if (admin && b.Stage is (BookingStage.AdvanceVerified or BookingStage.Disputed)) actions.Add(("refund", "Authorize tenant refund and release unit"));
+    if (b.Stage == BookingStage.AdvanceVerified) actions.Add(("dispute", "Report a payment or handover problem"));
+    if ((admin || owner && b.DirectTerms) && b.Stage is (BookingStage.AdvanceVerified or BookingStage.Disputed)) actions.Add(("refund", "Authorize tenant refund and release unit"));
 }
 @foreach (var action in actions)
 {
@@ -90,12 +103,39 @@
         <label>Reason visible to both parties<input name="note" maxlength="400" required /></label><button name="command" value="@action.Command" class="btn btn-outline-secondary">@action.Label</button>
     </form></details>
 }
-@if (admin && b.Stage is (BookingStage.RefundDue or BookingStage.PayoutDue))
+@if ((admin || owner && b.DirectTerms) && b.Stage is (BookingStage.RefundDue or BookingStage.PayoutDue))
 {
     <form asp-action="Settle" asp-route-id="@b.Id" method="post" class="desk-form">
         <label>@(b.Sandbox == true ? "Simulation receipt" : b.Stage == BookingStage.RefundDue ? "Completed merchant refund receipt for the original payment" : "Completed payout receipt to the verified owner")
             <input name="receipt" maxlength="80" required /></label><button class="btn btn-primary">Record completed settlement</button>
     </form>
+}
+@foreach (var invoice in (List<RentInvoice>)ViewBag.Invoices)
+{
+    <section class="card card-body mb-3" id="invoice-@invoice.Id">
+        <h2 class="h4">@invoice.Month.ToString("MMMM yyyy") · Invoice #@invoice.Id</h2>
+        <p>Due @invoice.DueDate.ToString("dd MMM yyyy")</p>
+        @foreach (var line in invoice.Charges) { <div>@line.Description · ৳@line.Amount.ToString("N2")</div> }
+        @foreach (var paid in invoice.Payments) { <div>Payment · @paid.Reference · ৳@paid.Amount.ToString("N2")</div> }
+        <p><strong>Balance · ৳@invoice.Balance.ToString("N2")</strong></p>
+        @if (tenant && active && invoice.Balance > 0 && (bool)ViewBag.CheckoutEnabled)
+        { <partial name="_CollectPayment" model='@((b.Id, (int?)invoice.Id, invoice.Balance, "Pay rent and utilities"))' /> }
+    </section>
+}
+@foreach (var payment in b.Payments.OrderByDescending(p => p.Id))
+{
+    <article class="card card-body mb-2"><strong>@(payment.RentInvoiceId == null ? "Agreement advance" : $"Invoice #{payment.RentInvoiceId}") · ৳@payment.Amount.ToString("N2")</strong>
+        <span>@payment.Reference · @payment.Status</span>
+        @if (payment.RefundDue > 0)
+        {
+            <span>Return to tenant · ৳@payment.RefundDue.ToString("N2") · @(payment.RefundReceipt ?? "Awaiting refund")</span>
+            @if (owner && payment.RefundReceipt == null)
+            { <form asp-action="RecordRefund" asp-route-id="@b.Id" asp-route-paymentId="@payment.Id" method="post" class="desk-form"><label>Completed refund reference<input name="receipt" maxlength="100" required /></label><button>Record refund</button></form> }
+        }
+        @if (payment.PaidUtc.HasValue) { <a asp-action="Receipt" asp-route-id="@b.Id" asp-route-paymentId="@payment.Id" asp-route-printable="true">View / print payment receipt</a> }
+        @if (payment.Status != TenancyPaymentStatus.Verified)
+        { <form asp-action="CheckCollection" asp-route-id="@payment.Id" method="post"><button class="btn btn-outline-primary">Check transaction</button></form> }
+    </article>
 }
 <h2 class="h4 mt-4">Booking history</h2>
 @foreach (var e in b.Events.OrderByDescending(e => e.Id))
