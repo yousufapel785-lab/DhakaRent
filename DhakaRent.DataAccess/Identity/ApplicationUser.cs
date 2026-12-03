@@ -6,6 +6,7 @@ namespace DhakaRent.DataAccess.Identity
 {
     public class ApplicationUser : IdentityUser
     {
+        public DateTime? NotificationsReadThroughUtc { get; set; }
         public bool IsSuspended { get; set; }
         public DateTime? RegistrationConsentUtc { get; set; }
         public string? RegistrationConsentVersion { get; set; }

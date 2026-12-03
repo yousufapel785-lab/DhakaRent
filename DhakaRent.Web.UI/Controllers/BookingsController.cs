@@ -46,10 +46,12 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         var people = await db.Users.Where(u => u.Id == b.OwnerId || u.Id == b.TenantId)
             .ToDictionaryAsync(u => u.Id, u => u.FullName);
         ViewBag.People = people;
+        if (Actor == b.OwnerId && b.DirectTerms)
+            ViewBag.TenantEmail = await db.Users.Where(u => u.Id == b.TenantId).Select(u => u.Email).SingleAsync();
         ViewBag.ActiveParties = await PartiesActive(b);
         ViewBag.CheckoutEnabled = CheckoutEnabled(await gateway.ForRentalAsync(b));
         ViewBag.Sandbox = gateway.Sandbox;
-        ViewBag.Tenancy = b.DirectTerms && b.LeaseId.HasValue ? await db.Leases.AsNoTracking().SingleAsync(l => l.Id == b.LeaseId) : null;
+        ViewBag.Tenancy = b.DirectTerms && b.LeaseId.HasValue ? await db.Leases.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.Id == b.LeaseId) : null;
         ViewBag.Invoices = b.DirectTerms && b.LeaseId.HasValue
             ? await db.Invoices.AsNoTracking().Include(i => i.Charges).Include(i => i.Payments)
                 .Where(i => i.LeaseAgreementId == b.LeaseId).OrderByDescending(i => i.Month).ToListAsync()
@@ -80,6 +82,35 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         return Back(b.Id, "Application submitted. No payment is due yet.");
     }
 
+    [HttpPost, Authorize(Roles = "PropertyOwner")]
+    public async Task<IActionResult> ConfirmLease(int id)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var b = await Bookings.SingleOrDefaultAsync(x => x.Id == id && x.OwnerId == Actor && x.DirectTerms);
+        if (b == null) return NotFound();
+        if (b.LeaseConfirmedUtc.HasValue) return Back(id, "The lease has already been confirmed.");
+        if (b.Stage != BookingStage.AdvanceVerified || !b.HoldsUnit || b.Unit.OccupancyStatus != UnitOccupancyStatus.Reserved ||
+            b.PaidUtc == null || b.Sandbox == null || !BookingWorkflow.Matches(b) || !await PartiesActive(b) ||
+            !await db.Set<TenancyPayment>().AnyAsync(p => p.RentalBookingId == id && p.RentInvoiceId == null &&
+                p.Status == TenancyPaymentStatus.Verified && p.Amount == b.MonthlyRent && p.RefundDue == 0) ||
+            await db.Leases.IgnoreQueryFilters().AnyAsync(l => l.UnitId == b.UnitId && l.EndDate == null))
+            return Back(id, "Review the current reservation and both verified payments before confirming.");
+        if (b.Sandbox == false)
+        {
+            var lease = new LeaseAgreement { TenantId = b.TenantId, UnitId = b.UnitId, StartDate = b.MoveIn,
+                MonthlyRent = b.MonthlyRent, Deposit = b.MonthlyRent, LastMonthPrepaid = true, DueDay = 10, AwaitingHandover = true };
+            db.Leases.Add(lease);
+            await db.SaveChangesAsync();
+            b.LeaseId = lease.Id;
+        }
+        b.LeaseConfirmedUtc = DateTime.UtcNow;
+        b.Record(Actor, b.Sandbox == true ? "Owner confirmed the sandbox lease preview." : $"Owner confirmed lease #{b.LeaseId}. Awaiting key handover.");
+        if (b.OwnerConfirmed && b.TenantConfirmed) await CompleteHandover(b);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return Back(id, "Lease confirmed with the tenant and unit from this booking.");
+    }
+
     [HttpPost]
     public async Task<IActionResult> Decide(int id, string command, string? note)
     {
@@ -104,6 +135,8 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         if (command == "keys" && b.DirectTerms && !await db.Set<TenancyPayment>().AnyAsync(p => p.RentalBookingId == id &&
             p.RentInvoiceId == null && p.Status == TenancyPaymentStatus.Verified && p.RefundDue == 0))
             return Back(id, "Pay the one-month advance rent before confirming the lease.");
+        if (command == "keys" && b.DirectTerms && !b.LeaseConfirmedUtc.HasValue)
+            return Back(id, "The owner must review and confirm the lease first.");
         try { BookingWorkflow.Decide(b, command, Actor, Admin, note, await PartiesActive(b)); }
         catch (InvalidOperationException e) { return Back(id, e.Message); }
         if (command == "refund" && b.DirectTerms)
@@ -111,6 +144,11 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
             var deposits = await db.Set<TenancyPayment>().Where(p => p.RentalBookingId == b.Id && p.RentInvoiceId == null &&
                 p.PaidUtc != null).ToListAsync();
             foreach (var deposit in deposits) deposit.RefundDue = deposit.Amount;
+            if (b.LeaseId is int signedLease)
+            {
+                var cancelled = await db.Leases.IgnoreQueryFilters().SingleAsync(l => l.Id == signedLease && l.AwaitingHandover);
+                cancelled.EndDate = b.MoveIn;
+            }
         }
         if (command == "approve")
             db.Add(new RentalNotice { UserId = b.TenantId, EventKey = $"booking-approved-{b.Id}",
@@ -225,9 +263,11 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         if (b.Sandbox == true) b.Release();
         else
         {
-            var lease = new LeaseAgreement { TenantId = b.TenantId, UnitId = b.UnitId, StartDate = b.MoveIn,
-                MonthlyRent = b.MonthlyRent, Deposit = b.DirectTerms ? b.MonthlyRent : b.Advance,
-                DueDay = b.DirectTerms ? 10 : Math.Min(28, b.MoveIn.Day), LastMonthPrepaid = b.DirectTerms };
+            var lease = b.DirectTerms
+                ? await db.Leases.IgnoreQueryFilters().SingleAsync(l => l.Id == b.LeaseId && l.AwaitingHandover && l.EndDate == null)
+                : new LeaseAgreement { TenantId = b.TenantId, UnitId = b.UnitId, StartDate = b.MoveIn,
+                    MonthlyRent = b.MonthlyRent, Deposit = b.Advance, DueDay = Math.Min(28, b.MoveIn.Day) };
+            lease.AwaitingHandover = false;
             if (b.DirectTerms)
             {
                 var month = new DateOnly(b.MoveIn.Year, b.MoveIn.Month, 1);
@@ -239,7 +279,7 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
                 lease.Invoices.Add(first);
                 lease.NextRentInvoiceMonth = month.AddMonths(1);
             }
-            db.Leases.Add(lease);
+            if (!b.DirectTerms) db.Leases.Add(lease);
             b.Unit.OccupancyStatus = UnitOccupancyStatus.Occupied;
             b.HoldsUnit = false;
             await db.SaveChangesAsync();
@@ -247,7 +287,7 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         }
         b.Stage = b.DirectTerms ? BookingStage.Completed : BookingStage.PayoutDue;
         b.Record(Actor, b.Sandbox == true ? "Demo handover complete." :
-            "Both parties confirmed the keys. Lease created.");
+            "Both parties confirmed the keys. Lease activated.");
         await db.SaveChangesAsync();
 
     }

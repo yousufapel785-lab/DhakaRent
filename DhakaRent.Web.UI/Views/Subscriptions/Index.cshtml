@@ -81,7 +81,7 @@ else
 @foreach (var item in Model.History)
 {
     var p = item.Payment;
-    <article class="card card-body mb-3">
+    <article id="payment-@p.Id" class="card card-body mb-3">
         <h3 class="h5">৳@p.Amount · @p.TransactionId</h3>
         @if (admin) { <p>@item.Name · @item.Email</p> }
         <p class="mb-1">@(p.GatewaySandbox.HasValue ? (p.GatewaySandbox.Value ? "SSLCOMMERZ sandbox" : "SSLCOMMERZ") : $"Merchant {p.Recipient?.Number}") · Submitted @p.SubmittedUtc.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p>

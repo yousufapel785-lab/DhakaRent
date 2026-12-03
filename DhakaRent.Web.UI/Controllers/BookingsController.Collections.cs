@@ -96,6 +96,7 @@ public partial class BookingsController
         if (p.Status == TenancyPaymentStatus.Verified) return true;
         var b = await Bookings.SingleAsync(x => x.Id == p.RentalBookingId);
         await db.Entry(b).ReloadAsync();
+        var previousStatus = p.Status;
         if (result == GatewayResult.Closed && p.PaidUtc == null) p.Status = TenancyPaymentStatus.Closed;
         else if (result == GatewayResult.Review)
         {
@@ -125,6 +126,8 @@ public partial class BookingsController
                     other.RentInvoiceId == null && other.Status == TenancyPaymentStatus.Verified && other.RefundDue == 0))
                 p.RefundDue = p.Amount;
         }
+        if (previousStatus != p.Status && p.Status is TenancyPaymentStatus.Review or TenancyPaymentStatus.Closed)
+            b.Record("Gateway", $"Payment {p.Reference} · {p.Status}.");
         p.CheckoutUrl = null;
         await db.SaveChangesAsync();
         await tx.CommitAsync();

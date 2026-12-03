@@ -65,6 +65,8 @@ public sealed class RentalSchedule(IServiceScopeFactory scopes, ILogger<RentalSc
                 var shares = await db.Set<SharedCharge>().Where(s => s.LeaseAgreementId == lease.Id && s.Month == month).ToListAsync(cancellation);
                 invoice.Charges.AddRange(shares.Select(s => new InvoiceCharge { Description = $"Shared building expense #{s.OperatingExpenseId}", Amount = s.Amount }));
                 db.Invoices.Add(invoice);
+                db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"lease-{lease.Id}-bill-{month:yyyyMM}",
+                    Message = $"Your rent invoice for {month:MMMM yyyy} is ready." });
             }
             lease.NextRentInvoiceMonth = month.AddMonths(1);
         }

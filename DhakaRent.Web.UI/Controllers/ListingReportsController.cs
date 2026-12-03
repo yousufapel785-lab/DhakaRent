@@ -15,8 +15,8 @@ public class ListingReportsController(ApplicationDbContext db) : Controller
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> Index() =>
-        View(await db.PropertyReports.AsNoTracking().Where(r => r.Status == ReportStatus.Pending)
+    public async Task<IActionResult> Index(int? id = null) =>
+        View(await db.PropertyReports.AsNoTracking().Where(r => id.HasValue ? r.Id == id : r.Status == ReportStatus.Pending)
             .OrderBy(r => r.CreatedAt).Take(100).ToListAsync());
 
     [HttpPost]

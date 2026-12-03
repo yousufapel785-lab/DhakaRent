@@ -106,7 +106,7 @@
                             @foreach (var inquiry in Model)
                             {
                                 var contact = contacts.GetValueOrDefault(inquiry.Id);
-                                <tr>
+                                <tr id="inquiry-@inquiry.Id">
 
                                     <!-- Inquiry ID -->
                                     <td class="fw-semibold">

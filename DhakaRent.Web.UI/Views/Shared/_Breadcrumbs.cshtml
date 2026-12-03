@@ -8,6 +8,8 @@
         => parents.Add((label, Url.Action(page, destination, values)));
 
     if (!home) { Parent("Home", "Home"); }
+    if (controller == "Notifications")
+        Parent("Dashboard", User.IsInRole("Admin") ? "Admin" : User.IsInRole("PropertyOwner") ? "PropertyOwner" : "Tenant", "Dashboard");
     if (controller == "Properties" && action == "Details")
         Parent("Browse properties", "Properties");
     if (controller is "Building" or "Floor" or "RentalUnit")

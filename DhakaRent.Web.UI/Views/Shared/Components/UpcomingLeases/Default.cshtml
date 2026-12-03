@@ -1,0 +1,15 @@
+@model List<DhakaRent.Web.UI.ViewComponents.UpcomingLease>
+@if (Model.Count > 0)
+{
+    <section class="card card-body mb-3">
+        <h2 class="h5">Upcoming leases</h2>
+        @foreach (var lease in Model)
+        {
+            <p><a asp-controller="Bookings" asp-action="Details" asp-route-id="@lease.BookingId">@lease.Home · Unit @lease.Unit</a>
+                · Move-in @lease.MoveIn.ToString("dd MMM yyyy") · @(lease.Signed ? "Lease confirmed · awaiting handover" : "Awaiting owner confirmation")
+                @if (lease.LeaseId.HasValue) { <span> · Lease #@lease.LeaseId</span> }
+                @if (lease.Demo) { <span> (sandbox)</span> }
+            </p>
+        }
+    </section>
+}

@@ -92,6 +92,8 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             if (lease.AgreedUntil != agreedUntil)
             {
                 db.AuditEvents.Add(new() { ActorId = Actor, Action = "Lease term recorded", Resource = $"Lease/{leaseId}/{agreedUntil:yyyy-MM-dd}" });
+                db.Add(new DhakaRent.Entities.Models.RentalNotice { UserId = lease.TenantId,
+                    EventKey = $"lease-{lease.Id}-term-{lease.TermRevision + 1}", Message = $"Agreement end date updated for lease #{lease.Id}." });
                 lease.AgreedUntil = agreedUntil;
                 lease.TermRevision++;
             }

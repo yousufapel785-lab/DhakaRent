@@ -1,0 +1,14 @@
+@model DhakaRent.Web.UI.Services.NoticePage
+@if (Model.Items.Count == 0) { <p>No notifications yet.</p> }
+else
+{
+    <ul class="list-unstyled mb-0">
+    @foreach (var n in Model.Items)
+    {
+        <li class="py-2 border-top text-break"><a href="@n.Link(Url, User.IsInRole("PropertyOwner"), User.IsInRole("Admin"))">@n.Label</a>
+            @if (!Model.ReadThrough.HasValue || n.At > Model.ReadThrough) { <strong class="small text-success">New</strong> }
+            <div class="small text-muted">@n.At.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</div>
+        </li>
+    }
+    </ul>
+}
