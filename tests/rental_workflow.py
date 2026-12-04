@@ -211,7 +211,7 @@ with sync_playwright() as pw:
     page.get_by_role("link", name="All notifications").click()
     page.locator("main").get_by_role("button", name="Mark all as read").click()
     assert page.locator("main strong").filter(has_text="New").count() == 0
-    page.get_by_role("link", name="Booking #1 · Tenant accepted", exact=False).click()
+    page.get_by_role("link", name="Booking #1 · Tenant applied", exact=False).click()
     assert page.url == booking_url
     approve_booking = page.get_by_role("button", name="Confirm availability and request payment")
     if approve_booking.count():

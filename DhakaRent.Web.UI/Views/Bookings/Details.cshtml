@@ -9,7 +9,7 @@
     var owner = b.OwnerId == actor;
     var people = (Dictionary<string,string>)ViewBag.People;
     bool active = ViewBag.ActiveParties;
-    var advancePaid = b.Payments.Any(p => p.RentInvoiceId == null && p.Status == TenancyPaymentStatus.Verified && p.RefundDue == 0);
+    var advancePaid = b.CombinedMoveIn ? b.PaidUtc.HasValue && b.Stage == BookingStage.AdvanceVerified : b.Payments.Any(p => p.RentInvoiceId == null && p.Status == TenancyPaymentStatus.Verified && p.RefundDue == 0);
     ViewData["Title"] = $"Booking #{b.Id}";
 }
 <h1>Booking #@b.Id · @b.ListingTitle</h1>
@@ -23,11 +23,26 @@
         <p><a asp-controller="AccountReview" asp-action="Details" asp-route-id="@b.TenantId">Tenant history</a> · <a asp-controller="AccountReview" asp-action="Details" asp-route-id="@b.OwnerId">Owner history</a></p>
     }
     <p>Move-in @b.MoveIn.ToString("dd MMM yyyy") · @b.Occupants resident(s) · Monthly rent ৳@b.MonthlyRent.ToString("N2")</p>
+    @if (b.CombinedMoveIn)
+    {
+        <h3 class="h5">Move-in payment</h3>
+        <p>Final month's advance ৳@b.MonthlyRent.ToString("N2") · @b.MoveIn.ToString("MMMM yyyy") rent ৳@b.MonthlyRent.ToString("N2")</p>
+        @if (b.Stage is BookingStage.Applied or BookingStage.Reviewed)
+        { <p>The owner will confirm utilities and the total before checkout.</p> }
+        else
+        {
+            <p>Water ৳@b.Water.ToString("N2") · Gas ৳@b.Gas.ToString("N2") · Electricity ৳@b.Electricity.ToString("N2") · Service ৳@b.Service.ToString("N2")</p>
+            <p><strong>Total ৳@b.Advance.ToString("N2")</strong> · @b.Reference</p>
+        }
+    }
+    else
+    {
     <p><strong>@(b.DirectTerms ? "Booking confirmation (credited to first rent)" : "Refundable security deposit") · ৳@b.Advance.ToString("N2")</strong><br />Payment reference · @b.Reference</p>
+    }
     @if (b.Sandbox == true) { <p>Sandbox simulation. No money changes hands and no live lease is created.</p> }
     @if (b.Stage == BookingStage.AwaitingAdvance)
     { <p>Exclusive payment deadline · @b.ExpiresUtc?.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
-    @if (b.PaidUtc.HasValue) { <p>Advance verified @b.PaidUtc.Value.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
+    @if (b.PaidUtc.HasValue) { <p>@(b.CombinedMoveIn ? "Move-in payment recorded" : "Advance verified") @b.PaidUtc.Value.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
     @if (b.LeaseId.HasValue) { <p>Lease #@b.LeaseId · Advance ৳@(b.DirectTerms ? b.MonthlyRent : b.Advance) · Rent due day @(b.DirectTerms ? 10 : Math.Min(b.MoveIn.Day, 28))</p> }
     @if (ViewBag.Tenancy is LeaseAgreement { EndDate: not null, AdvanceRefundDue: > 0 } ended)
     {
@@ -40,7 +55,16 @@
 </section>
 @if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && active && (bool)ViewBag.CheckoutEnabled)
 {
-    <form asp-action="Decide" asp-route-id="@b.Id" method="post"><button name="command" value="approve" class="btn btn-primary">Confirm availability and request payment</button></form>
+    <form asp-action="Decide" asp-route-id="@b.Id" method="post" class="desk-form">
+        @if (b.CombinedMoveIn)
+        {
+            <fieldset><legend class="h5">Monthly utilities (BDT)</legend>
+                <p>These amounts cover the move-in month and prefill future monthly bills. Enter 0 for an included service.</p>
+                @foreach (var name in new[] { "Water", "Gas", "Electricity", "Service" })
+                { <label>@name<input name="@name" type="number" value="0" min="0" max="10000000" step="0.01" required /></label> }
+            </fieldset>
+        }
+        <button name="command" value="approve" class="btn btn-primary">Confirm availability and request payment</button></form>
 }
 @if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && !(bool)ViewBag.CheckoutEnabled)
 { <p>Merchant checkout must be enabled before reserving the unit. <a asp-controller="RentalMerchant" asp-action="Index">Rental payment account</a></p> }
@@ -68,7 +92,7 @@
 {
     <p><a asp-action="Receipt" asp-route-id="@b.Id" asp-route-printable="true">View / print booking receipt</a> · <a asp-action="Receipt" asp-route-id="@b.Id">Download text receipt</a></p>
 }
-@if (b.DirectTerms && b.Stage == BookingStage.AdvanceVerified)
+@if (b.DirectTerms && !b.CombinedMoveIn && b.Stage == BookingStage.AdvanceVerified)
 {
     <h2 class="h4">Lease agreement · advance rent</h2>
     <p>One month’s rent (৳@b.MonthlyRent.ToString("N2")) covers your final month’s rent. Monthly utilities remain payable. The booking payment is credited to your first rent invoice.</p>
@@ -87,7 +111,7 @@
             <dt class="col-sm-4">Home</dt><dd class="col-sm-8">@b.Unit.Floor.Building.Name · Floor @b.Unit.Floor.FloorNumber · Unit @b.Unit.UnitNumber<br />@b.Address</dd>
             <dt class="col-sm-4">Move-in and residents</dt><dd class="col-sm-8">@b.MoveIn.ToString("dd MMM yyyy") · @b.Occupants resident(s)</dd>
             <dt class="col-sm-4">Monthly rent</dt><dd class="col-sm-8">৳@b.MonthlyRent.ToString("N2") · Due on the 10th</dd>
-            <dt class="col-sm-4">First rent credit paid</dt><dd class="col-sm-8">৳@b.Advance.ToString("N2") · @b.Reference</dd>
+            <dt class="col-sm-4">@(b.CombinedMoveIn ? "Move-in payment received" : "First rent credit paid")</dt><dd class="col-sm-8">৳@b.Advance.ToString("N2") · @b.Reference</dd>
             <dt class="col-sm-4">Final rent prepaid</dt><dd class="col-sm-8">৳@b.MonthlyRent.ToString("N2")</dd>
         </dl>
         @if (!b.LeaseConfirmedUtc.HasValue && active)

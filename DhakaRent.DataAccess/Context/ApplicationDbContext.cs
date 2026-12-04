@@ -15,6 +15,10 @@ namespace DhakaRent.DataAccess.Context
         {
         }
 
+        public async Task<bool> TenantHasHomeAsync(string tenantId, int? bookingId = null, int? leaseId = null) =>
+            await Set<RentalBooking>().AnyAsync(b => b.TenantId == tenantId && b.HoldsUnit && b.Id != bookingId) ||
+            await Leases.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.EndDate == null && l.Id != leaseId);
+
         public IQueryable<OwnerSubscription> ActiveRentAccounting(DateOnly today) =>
             Set<OwnerSubscription>().Where(p => p.AccessFrom <= today && p.AccessThrough >= today);
 

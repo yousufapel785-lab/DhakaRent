@@ -1,0 +1,22 @@
+@model List<DhakaRent.Web.UI.ViewComponents.MonthlyPayment>
+@using DhakaRent.Entities.Models
+@if (Model.Count > 0)
+{
+    <section aria-label="Monthly rent payments" class="card card-body mb-3">
+        <h2 class="h4">Monthly rent payments</h2>
+        @foreach (var row in Model)
+        {
+            var bill = row.Bill;
+            <article class="border-top py-2">
+                <h3 class="h5">@row.Home · @bill.Month.ToString("MMMM yyyy")</h3>
+                <p>@(bill.DueDate < OwnerSubscription.Today ? "Overdue since" : "Due by") @bill.DueDate.ToString("dd MMM yyyy")</p>
+                @foreach (var charge in bill.Charges) { <div>@charge.Description · ৳@charge.Amount.ToString("N2")</div> }
+                <p><strong>Outstanding ৳@bill.Balance.ToString("N2")</strong></p>
+                @if (row.CheckoutEnabled)
+                { <partial name="~/Views/Bookings/_CollectPayment.cshtml" model='@((row.BookingId, (int?)bill.Id, bill.Balance, "Pay monthly bill"))' /> }
+                else { <p>Online checkout is currently unavailable.</p> }
+                <a asp-controller="Bookings" asp-action="Details" asp-route-id="@row.BookingId" asp-fragment="@($"invoice-{bill.Id}")">Invoice and payment history</a>
+            </article>
+        }
+    </section>
+}
