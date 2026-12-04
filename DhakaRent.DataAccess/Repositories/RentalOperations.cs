@@ -21,13 +21,16 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
     {
         Money(rent, true);
         Money(deposit);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        if (await db.TenantHasHomeAsync(tenantId))
+            throw new ArgumentException("This tenant already has an approved reservation or an open lease.");
         var unit = await db.RentalUnits.SingleOrDefaultAsync(u => u.Id == unitId && u.Floor.Building.OwnerId == ownerId &&
             !u.Floor.Building.IsArchived && u.OccupancyStatus == UnitOccupancyStatus.Vacant);
         if (unit == null || start == default || start > Today || dueDay is < 1 or > 28)
             throw new ArgumentException("Choose a vacant unit, a start date up to today and a due day from 1 to 28.");
         if (await db.Leases.AnyAsync(l => l.UnitId == unitId && (l.EndDate == null || l.EndDate >= start)))
             throw new ArgumentException("These dates overlap an existing lease.");
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+
         var lease = new LeaseAgreement
         {
             UnitId = unitId,
@@ -68,6 +71,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         {
             final = new RentInvoice { LeaseAgreementId = lease.Id, Month = month, DueDate = month.AddDays(9),
                 Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }] };
+            var terms = await db.Set<RentalBooking>().SingleOrDefaultAsync(b => b.CombinedMoveIn && b.LeaseId == lease.Id);
+            if (terms != null) final.Charges.AddRange(terms.UtilityCharges());
             var shares = await db.Set<SharedCharge>().Where(c => c.LeaseAgreementId == lease.Id && c.Month == month).ToListAsync();
             foreach (var c in shares) final.Charges.Add(new InvoiceCharge { Description = $"Shared building expense #{c.OperatingExpenseId}", Amount = c.Amount });
             db.Invoices.Add(final);
@@ -113,6 +118,14 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         var existing = await db.Invoices.Include(i => i.Charges).SingleOrDefaultAsync(i => i.LeaseAgreementId == leaseId && i.Month == month);
         if (existing != null && (!lease.LastMonthPrepaid || existing.UtilitiesPosted))
             throw new ArgumentException("An invoice already exists for this month.");
+        var combined = await db.Set<RentalBooking>().AnyAsync(b => b.LeaseId == leaseId && b.CombinedMoveIn);
+        if (combined && existing != null)
+        {
+            if (await db.Payments.AnyAsync(p => p.RentInvoiceId == existing.Id) ||
+                await db.Set<TenancyPayment>().AnyAsync(p => p.RentInvoiceId == existing.Id && p.Status != TenancyPaymentStatus.Closed))
+                throw new ArgumentException("Utilities cannot be changed after payment or checkout has started.");
+            existing.Charges.RemoveAll(c => c.Description is "Water" or "Gas" or "Electricity" or "Service fee");
+        }
         var invoice = existing ?? new RentInvoice { LeaseAgreementId = leaseId, Month = month, DueDate = month.AddDays(lease.DueDay - 1),
             Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }] };
         foreach (var (label, amount) in new[] { ("Water", water), ("Gas", gas), ("Electricity", power), ("Service fee", service) })

@@ -87,7 +87,7 @@
                                class="btn btn-outline-primary" aria-label="View details for @item.Title">View details</a>
                             @if (isTenant)
                             {
-                                @if (item.CanBookOnline)
+                                @if (item.CanBookOnline && ViewData["TenantHasHome"] is not true)
                                 {
                                     <a asp-action="Details" asp-route-id="@item.Id" asp-route-book="true" asp-fragment="booking" class="btn btn-primary">Apply to book this home</a>
                                 }

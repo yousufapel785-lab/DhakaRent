@@ -38,41 +38,7 @@ public sealed class RentalSchedule(IServiceScopeFactory scopes, ILogger<RentalSc
             await db.SaveChangesAsync(cancellation);
         }
 
-        await using var transaction = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation) : null;
-        var leases = await (from lease in db.Leases
-            join plan in db.ActiveRentAccounting(today) on lease.Unit.Floor.Building.OwnerId equals plan.OwnerId into plans
-            from access in plans.DefaultIfEmpty()
-            where lease.NextRentInvoiceMonth <= today && lease.EndDate == null && (lease.LastMonthPrepaid || access != null)
-            orderby lease.NextRentInvoiceMonth, lease.Id
-            select new { Lease = lease, AccessFrom = lease.LastMonthPrepaid ? lease.StartDate : access.AccessFrom!.Value }).Take(100).ToListAsync(cancellation);
-        foreach (var item in leases)
-        {
-            var lease = item.Lease;
-            var start = item.AccessFrom;
-            var firstCoveredMonth = new DateOnly(start.Year, start.Month, 1);
-            var month = lease.NextRentInvoiceMonth!.Value;
-            if (month < firstCoveredMonth) month = firstCoveredMonth;
-            if (!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month, cancellation))
-            {
-                var invoice = new RentInvoice
-                {
-                    LeaseAgreementId = lease.Id,
-                    Month = month,
-                    DueDate = month.AddDays(lease.DueDay - 1),
-                    Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }]
-                };
-                var shares = await db.Set<SharedCharge>().Where(s => s.LeaseAgreementId == lease.Id && s.Month == month).ToListAsync(cancellation);
-                invoice.Charges.AddRange(shares.Select(s => new InvoiceCharge { Description = $"Shared building expense #{s.OperatingExpenseId}", Amount = s.Amount }));
-                db.Invoices.Add(invoice);
-                db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"lease-{lease.Id}-bill-{month:yyyyMM}",
-                    Message = $"Your rent invoice for {month:MMMM yyyy} is ready." });
-            }
-            lease.NextRentInvoiceMonth = month.AddMonths(1);
-        }
-        await db.SaveChangesAsync(cancellation);
-
-        if (transaction != null) await transaction.CommitAsync(cancellation);
+        await IssueDueRentAsync(db, today, cancellation);
 
         var invoices = db.Invoices.Where(i =>
             i.Charges.Sum(c => c.Amount) > (i.Payments.Sum(p => (decimal?)p.Amount) ?? 0m));
@@ -103,5 +69,50 @@ public sealed class RentalSchedule(IServiceScopeFactory scopes, ILogger<RentalSc
                 Message = $"Lease #{lease.Id} reaches its agreed end date on {lease.AgreedUntil:yyyy-MM-dd}."
             });
         await db.SaveChangesAsync(cancellation);
+    }
+
+    internal static async Task IssueDueRentAsync(ApplicationDbContext db, DateOnly today, CancellationToken cancellation, string? tenantId = null)
+    {
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation) : null;
+        var leases = await (from lease in db.Leases
+            join plan in db.ActiveRentAccounting(today) on lease.Unit.Floor.Building.OwnerId equals plan.OwnerId into plans
+            from access in plans.DefaultIfEmpty()
+            where (tenantId == null || lease.TenantId == tenantId) && lease.NextRentInvoiceMonth <= today && lease.EndDate == null && (lease.LastMonthPrepaid || access != null)
+            orderby lease.NextRentInvoiceMonth, lease.Id
+            select new { Lease = lease, AccessFrom = lease.LastMonthPrepaid ? lease.StartDate : access.AccessFrom!.Value }).Take(100).ToListAsync(cancellation);
+        foreach (var item in leases)
+        {
+            var lease = item.Lease;
+            var start = item.AccessFrom;
+            var firstCoveredMonth = new DateOnly(start.Year, start.Month, 1);
+            var month = lease.NextRentInvoiceMonth!.Value;
+            if (month < firstCoveredMonth) month = firstCoveredMonth;
+            while (month <= today)
+            {
+                if (!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month, cancellation))
+                {
+                    var invoice = new RentInvoice
+                    {
+                        LeaseAgreementId = lease.Id,
+                        Month = month,
+                        DueDate = month.AddDays(lease.DueDay - 1),
+                        Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }]
+                    };
+                    var terms = await db.Set<RentalBooking>().AsNoTracking().SingleOrDefaultAsync(b => b.CombinedMoveIn && b.LeaseId == lease.Id, cancellation);
+                    if (terms != null) invoice.Charges.AddRange(terms.UtilityCharges());
+                    var shares = await db.Set<SharedCharge>().Where(s => s.LeaseAgreementId == lease.Id && s.Month == month).ToListAsync(cancellation);
+                    invoice.Charges.AddRange(shares.Select(s => new InvoiceCharge { Description = $"Shared building expense #{s.OperatingExpenseId}", Amount = s.Amount }));
+                    db.Invoices.Add(invoice);
+                    db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"lease-{lease.Id}-bill-{month:yyyyMM}",
+                        Message = $"Your rent invoice for {month:MMMM yyyy} is ready." });
+                }
+                month = month.AddMonths(1);
+            }
+            lease.NextRentInvoiceMonth = month;
+        }
+        await db.SaveChangesAsync(cancellation);
+
+        if (transaction != null) await transaction.CommitAsync(cancellation);
     }
 }

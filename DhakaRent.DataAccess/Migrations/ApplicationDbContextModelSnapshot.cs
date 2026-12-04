@@ -1159,14 +1159,23 @@ namespace DhakaRent.DataAccess.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("nvarchar(2048)");
 
+                    b.Property<bool>("CombinedMoveIn")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("DirectTerms")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("Electricity")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime?>("ExpiresUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Gas")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<bool>("HoldsUnit")
                         .HasColumnType("bit");
@@ -1224,6 +1233,9 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Property<bool?>("Sandbox")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("Service")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("SettlementReference")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -1241,6 +1253,9 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<int>("UnitId")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("Water")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
 

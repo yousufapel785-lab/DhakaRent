@@ -1,5 +1,6 @@
 ﻿
 using System.Security.Claims;
+using DhakaRent.DataAccess.Context;
 using DhakaRent.Entities.Enums;
 using DhakaRent.Facade.Interfaces;
 using DhakaRent.Web.UI.ViewModels;
@@ -14,10 +15,13 @@ namespace DhakaRent.Web.UI.Controllers
         private readonly IPropertyFacade _propertyFacade;
         private readonly ISavedPropertyFacade _savedPropertyFacade;
 
+        private readonly ApplicationDbContext _db;
+
         public PropertiesController(
             IPropertyFacade propertyFacade,
-            ISavedPropertyFacade savedPropertyFacade)
+            ISavedPropertyFacade savedPropertyFacade, ApplicationDbContext db)
         {
+            _db = db;
             _propertyFacade = propertyFacade;
             _savedPropertyFacade = savedPropertyFacade;
         }
@@ -97,6 +101,7 @@ namespace DhakaRent.Web.UI.Controllers
 
                 if (!string.IsNullOrWhiteSpace(tenantId))
                 {
+                    ViewData["TenantHasHome"] = await _db.TenantHasHomeAsync(tenantId);
                     var savedProperties = await _savedPropertyFacade
                         .GetMineCardsAsync(tenantId);
 
@@ -178,6 +183,7 @@ namespace DhakaRent.Web.UI.Controllers
 
                 if (!string.IsNullOrWhiteSpace(tenantId))
                 {
+                    ViewData["TenantHasHome"] = await _db.TenantHasHomeAsync(tenantId);
                     // Retrieve only this Tenant's
                     // saved property cards.
                     var savedProperties = await _savedPropertyFacade

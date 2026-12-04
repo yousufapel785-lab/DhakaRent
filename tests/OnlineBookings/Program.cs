@@ -55,7 +55,13 @@ T As<T>(T controller, string id, string role) where T : Controller
 }
 BookingsController Booking(string id, string role) => As(new BookingsController(db,gateway,config),id,role);
 Task<RentalBooking> Row(int id) => db.Set<RentalBooking>().AsNoTracking().Include(b => b.Unit).SingleAsync(b => b.Id == id);
-async Task Apply(string tenant) => await Booking(tenant,"Tenant").Apply(listing.Id,today,2,true);
+// Existing checkouts retain the original two-payment terms after upgrading.
+async Task ApplyLegacy(string tenant)
+{
+    await Booking(tenant,"Tenant").Apply(listing.Id,today,2,true);
+    await db.Set<RentalBooking>().Where(b => b.TenantId == tenant && b.UnitId == unit.Id && b.Stage == BookingStage.Applied)
+        .ExecuteUpdateAsync(u => u.SetProperty(b => b.CombinedMoveIn,false).SetProperty(b => b.Advance,1000m));
+}
 async Task Decide(int id,string actor,string role,string command) =>
     await Booking(actor,role).Decide(id,command,"fixture reason");
 async Task Approve(int id)
@@ -64,9 +70,9 @@ async Task Approve(int id)
 }
 void Expect(bool ok,string message) { if (!ok) throw new Exception(message); }
 await As(new RentalMerchantController(db,protector,gateway),"owner","PropertyOwner").Save("ownerstore","ownerkey");
-await Apply("one");
-await Apply("one");
-await Apply("two");
+await ApplyLegacy("one");
+await ApplyLegacy("one");
+await ApplyLegacy("two");
 Expect(await db.Set<RentalBooking>().CountAsync() == 2,"Duplicate tenant application.");
 await Decide(1,"one","Tenant","approve");
 Expect((await Row(1)).Stage == BookingStage.Applied,"Tenant approved own application.");
@@ -153,7 +159,7 @@ listing = new Property { Unit = unit, OwnerId = "owner", Title = "Second apartme
     MonthlyRent = 15000, ListingStatus = ListingStatus.Approved };
 db.Add(listing);
 await db.SaveChangesAsync();
-await Apply("one");
+await ApplyLegacy("one");
 await Approve(3);
 var expired = await db.Set<RentalBooking>().SingleAsync(b => b.Id == 3);
 expired.ExpiresUtc = DateTime.UtcNow.AddMinutes(-1);
@@ -161,7 +167,7 @@ await db.SaveChangesAsync();
 await BookingWorkflow.ExpireAsync(db, DateTime.UtcNow, default);
 Expect((await Row(3)).Stage == BookingStage.Expired && (await Row(3)).Unit.OccupancyStatus == UnitOccupancyStatus.Vacant,
     "Unpaid hold did not reopen the unit.");
-await Apply("one");
+await ApplyLegacy("one");
 await Approve(4);
 config["RentalBookings:LiveCollectionsEnabled"] = "false";
 Expect(await Booking("one","Tenant").Pay(4,"01700000000","Test","Dhaka") is RedirectToActionResult &&
@@ -179,7 +185,7 @@ provider.Expected=1000;
 provider.Amount="1000.00";
 Expect((await Row(4)).Stage == BookingStage.Completed && (await Row(4)).Unit.OccupancyStatus == UnitOccupancyStatus.Vacant &&
     await db.Leases.CountAsync() == 1, "Sandbox affected the tenancy ledger.");
-await Apply("two");
+await ApplyLegacy("two");
 await Approve(5);
 await Pay(5,"two");
 provider.Reference = (await Row(5)).Reference;
@@ -214,11 +220,14 @@ config["RentalBookings:LiveCollectionsEnabled"] = "true";
 gateway = new SslCommerzGateway(http,config,db,protector);
 provider.Risk = "0";
 await Booking("one","Tenant").Apply(listing.Id,today.AddDays(5),1,true);
-await Approve(6);
+await Booking("owner","PropertyOwner").Decide(6,"approve",null,100,200,300,400);
+provider.Expected = 31000;
+provider.Amount = "31000.00";
 await Pay(6,"one");
 provider.Reference = (await Row(6)).Reference;
 await Booking("","").Notify(provider.Reference,"receipt");
-await Collect(6,"one",null,15000);
+Expect(await Booking("one","Tenant").Collect(6,null,"01700000000","Test","Dhaka") is RedirectToActionResult &&
+    !await db.Set<TenancyPayment>().AnyAsync(p => p.RentalBookingId == 6), "Separate advance checkout opened.");
 await Booking("owner","PropertyOwner").ConfirmLease(6);
 var future = await Row(6);
 Expect(future.LeaseId.HasValue && future.Unit.OccupancyStatus == UnitOccupancyStatus.Reserved,"Future lease did not preserve reservation.");
@@ -228,6 +237,48 @@ await Decide(6,"owner","PropertyOwner","refund");
 var cancelledAgreement = await db.Leases.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.Id == future.LeaseId);
 Expect(cancelledAgreement.EndDate.HasValue && !await db.Invoices.AnyAsync(i => i.LeaseAgreementId == future.LeaseId) &&
     (await Row(6)).Unit.OccupancyStatus == UnitOccupancyStatus.Vacant,"Refunded agreement kept a hold or charged rent.");
+// Two pending homes can be compared, but only one owner can reserve for this tenant.
+var secondOwner = new ApplicationUser { Id = "other-owner", FullName = "Other owner", Email = "other@example.test" };
+var otherHome = new Property { Title = "Other home", Address = "Other road", MonthlyRent = 8000,
+    OwnerId = secondOwner.Id, ListingStatus = ListingStatus.Approved, Unit = new RentalUnit { UnitNumber = "B",
+    Floor = new Floor { Building = new Building { OwnerId = secondOwner.Id, Name = "Other building" } } } };
+db.AddRange(secondOwner,otherHome);
+await db.SaveChangesAsync();
+var siblingHome = new Property { Title = "Same owner's second home", Address = "Other road", MonthlyRent = 8000,
+    OwnerId = secondOwner.Id, ListingStatus = ListingStatus.Approved,
+    Unit = new RentalUnit { UnitNumber = "C", FloorId = otherHome.Unit!.FloorId } };
+db.Add(siblingHome);
+await db.SaveChangesAsync();
+await As(new RentalMerchantController(db,protector,gateway),secondOwner.Id,"PropertyOwner").Save("ownerstore","otherkey");
+await Booking("two","Tenant").Apply(otherHome.Id,today,1,true);
+await Booking("two","Tenant").Apply(listing.Id,today.AddDays(1),1,true);
+await Booking("two","Tenant").Apply(siblingHome.Id,today,1,true);
+await Booking(secondOwner.Id,"PropertyOwner").Decide(7,"approve",null,120,230,350,300);
+await Booking(secondOwner.Id,"PropertyOwner").Decide(9,"approve",null);
+Expect((await Row(9)).Stage == BookingStage.Applied, "One owner reserved two apartments for the same tenant.");
+await Approve(8);
+Expect((await Row(8)).Stage == BookingStage.Applied, "Two different owners approved the same tenant.");
+await Booking("two","Tenant").Apply((await db.Properties.OrderBy(p=>p.Id).FirstAsync()).Id,today,1,true);
+Expect(await db.Set<RentalBooking>().CountAsync()==9,"Tenant applied to another home while reserved.");
+try { await ops.StartAsync("owner",unit.Id,"two",today,15000,0,10); throw new Exception("Manual lease bypassed tenant reservation."); }
+catch (ArgumentException) { }
+provider.Expected=17000;
+provider.Amount="17000.00";
+await Pay(7,"two");
+provider.Reference=(await Row(7)).Reference;
+await Booking("","").Notify(provider.Reference,"receipt");
+await Booking("","").Notify(provider.Reference,"receipt");
+await Booking(secondOwner.Id,"PropertyOwner").ConfirmLease(7);
+await Booking(secondOwner.Id,"PropertyOwner").ConfirmLease(7);
+await Decide(7,secondOwner.Id,"PropertyOwner","keys");
+await Decide(7,"two","Tenant","keys");
+var combinedLease=(await Row(7)).LeaseId!.Value;
+var prepaid = await db.Invoices.AsNoTracking().Include(i=>i.Charges).Include(i=>i.Payments).SingleAsync(i=>i.LeaseAgreementId==combinedLease);
+Expect(prepaid.Balance == 0 && prepaid.UtilitiesPosted && prepaid.Payments.Single().Amount == 9000 &&
+    prepaid.Charges.Count==5 && (await db.Leases.FindAsync(combinedLease))!.Deposit==8000,
+    "Move-in rent, utilities and final-month advance were not allocated exactly once.");
+await Approve(8);
+Expect((await Row(8)).Stage==BookingStage.Applied,"Active tenant won another apartment.");
 var feed = new NotificationFeed(db);
 var otherFeed = await feed.GetAsync(Booking("one","Tenant").User,1,100,default);
 Expect(!otherFeed.Items.Any(n => (n.Kind == "booking" || n.Kind == "collection") && n.Target == 2),

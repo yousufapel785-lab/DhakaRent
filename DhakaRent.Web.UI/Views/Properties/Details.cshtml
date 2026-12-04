@@ -104,19 +104,23 @@
                     <button class="btn btn-outline-primary" type="button" data-account-prompt="apply for a rental booking" data-return-url="@Url.Action("Details", "Properties", new { id = propertyId })">Apply to book this home</button>
                 }
             }
-            @if (isTenant && Model.CanBookOnline)
+            @if (isTenant && Model.CanBookOnline && ViewData["TenantHasHome"] is true)
+            {
+                <p id="booking">You already have an approved reservation or an open lease. <a asp-controller="Tenant" asp-action="Dashboard">View your dashboard</a></p>
+            }
+            else if (isTenant && Model.CanBookOnline)
             {
                 var today = DhakaRent.Entities.Models.OwnerSubscription.Today;
                 var first = Model.AvailableFrom is DateTime d && DateOnly.FromDateTime(d) > today ? DateOnly.FromDateTime(d) : today;
                 <details id="booking" class="mb-3" open="@Model.OpenBooking">
                     <summary class="btn btn-primary">Apply to book this home</summary>
-                    <p>The owner can confirm availability and reserve this home for 24 hours. Pay ৳1,000 here to confirm. This amount counts toward your first month’s rent.</p>
-                    <p>At agreement, pay one month’s rent in advance for your final month. Rent and utilities are due together by the 10th. If you move in later, the first bill is due on move-in. Each billed month carries the full monthly rent. Confirm key collection after inspecting the home.</p>
+                    <p>Apply for free. If the owner approves, you have 24 hours to pay one month's advance, your full move-in month's rent and the quoted utilities in a single checkout.</p>
+                    <p>The advance covers your final month's rent. From the next calendar month, rent and utilities are due by the 10th. You can hold one approved reservation or lease at a time.</p>
                     <form asp-controller="Bookings" asp-action="Apply" method="post" class="desk-form">
                         <input type="hidden" name="propertyId" value="@propertyId"/>
                         <label>Requested move-in<input type="date" name="moveIn" min="@first.ToString("yyyy-MM-dd")" value="@first.ToString("yyyy-MM-dd")" required/></label>
                         <label>Number of residents<input type="number" name="occupants" min="1" max="100" value="1" required/></label>
-                        <label><input name="accepted" type="checkbox" value="true" required/> I accept the booking credit, advance rent, monthly due date and handover terms.</label>
+                        <label><input name="accepted" type="checkbox" value="true" required/> I accept the move-in payment, monthly due date and handover terms.</label>
                         <button class="btn btn-primary">Submit booking application</button>
                     </form>
                 </details>

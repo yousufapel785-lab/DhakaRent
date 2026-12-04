@@ -54,7 +54,19 @@ public class RentalBooking
         BookingStage.RefundDue => "Tenant refund due", _ => stage.ToString()
     };
 
-    public const decimal ConfirmationAmount = 1000m;
+    public bool CombinedMoveIn { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal Water { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal Gas { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal Electricity { get; set; }
+    [Column(TypeName = "decimal(18,2)")] public decimal Service { get; set; }
+    [NotMapped] public decimal Utilities => Water + Gas + Electricity + Service;
+    [NotMapped] public decimal MoveInTotal => 2 * MonthlyRent + Utilities;
+
+    public IEnumerable<InvoiceCharge> UtilityCharges()
+    {
+        foreach (var (description, amount) in new[] { ("Water", Water), ("Gas", Gas), ("Electricity", Electricity), ("Service fee", Service) })
+            if (amount > 0) yield return new InvoiceCharge { Description = description, Amount = amount };
+    }
 
     public void Record(string actor, string detail)
     {

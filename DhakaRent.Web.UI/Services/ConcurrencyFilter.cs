@@ -9,7 +9,7 @@ public class ConcurrencyFilter : IExceptionFilter
 {
     public void OnException(ExceptionContext context)
     {
-        var isBookingDecision = context.RouteData.Values["controller"] as string is "Bookings" or "AccountReview";
+        var isBookingDecision = context.RouteData.Values["controller"] as string is "Bookings" or "AccountReview" or "RentalDesk";
         var conflict = context.Exception.GetBaseException() is SqlException { Number: 1205 or 2601 or 2627 };
         if (context.Exception is DbUpdateConcurrencyException || (isBookingDecision && conflict))
         {
