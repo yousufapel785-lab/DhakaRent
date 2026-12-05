@@ -12,7 +12,7 @@ namespace DhakaRent.Web.UI.Controllers;
 public partial class BookingsController
 {
     [HttpPost, Authorize(Roles = "Tenant")]
-    public async Task<IActionResult> Collect(int id, int? invoiceId, string phone, string address, string city)
+    public async Task<IActionResult> Collect(int id, int? invoiceId, string phone, string address, string city, decimal? expectedAmount = null)
     {
         var b = await Bookings.SingleOrDefaultAsync(x => x.Id == id && x.TenantId == Actor);
         if (b == null || !b.DirectTerms) return NotFound();
@@ -33,7 +33,8 @@ public partial class BookingsController
         }
         else
         {
-            var bill = await db.Invoices.Include(i => i.Payments).Include(i => i.Charges)
+            await DhakaRent.DataAccess.Repositories.RentLateFees.AssessAsync(db, OwnerSubscription.Today, HttpContext.RequestAborted, Actor, invoiceId);
+            var bill = await db.OccupancyInvoices.Include(i => i.Payments).Include(i => i.Charges)
                 .SingleOrDefaultAsync(i => i.Id == invoiceId && i.LeaseAgreementId == b.LeaseId);
             if (bill == null) return NotFound();
             amount = bill.Balance;
@@ -41,6 +42,11 @@ public partial class BookingsController
         if (prior != null)
             return prior.Status == TenancyPaymentStatus.Open && merchant.IsHostedUrl(prior.CheckoutUrl)
                 ? Redirect(prior.CheckoutUrl!) : Back(id, "Check the existing transaction in Payment history.");
+        if (expectedAmount.HasValue && expectedAmount != amount)
+        {
+            await tx.CommitAsync();
+            return Back(id, "The invoice balance has changed. Review the updated charges before paying.");
+        }
         if (amount <= 0) return Back(id, "This invoice is already paid.");
         if (!ModelState.IsValid || !Regex.IsMatch(phone, @"\A(?:\+?88)?01[3-9][0-9]{8}\z") ||
             string.IsNullOrWhiteSpace(address) || address.Length > 50 || string.IsNullOrWhiteSpace(city) || city.Length > 50)
@@ -111,10 +117,10 @@ public partial class BookingsController
             p.Status = TenancyPaymentStatus.Verified;
             if (p.RentInvoiceId is int invoiceId)
             {
-                var bill = await db.Invoices.Include(i => i.Payments).Include(i => i.Charges).SingleAsync(i => i.Id == invoiceId);
+                var bill = await db.OccupancyInvoices.Include(i => i.Payments).Include(i => i.Charges).SingleAsync(i => i.Id == invoiceId);
                 var allocated = Math.Min(p.Amount, Math.Max(0, bill.Balance));
                 p.RefundDue = p.Amount - allocated;
-                if (allocated > 0 && b.Sandbox == false)
+                if (allocated > 0)
                 {
                     bill.Payments.Add(new ManualPayment { Amount = allocated, ConfirmedBy = "SSLCOMMERZ", Reference = p.Reference,
                         ConfirmedAtUtc = p.PaidUtc.Value });
@@ -150,7 +156,7 @@ public partial class BookingsController
         }
         else
         {
-            var lease = await db.Leases.SingleOrDefaultAsync(l => l.Id == booking.LeaseId);
+            var lease = await db.OccupancyLeases.SingleOrDefaultAsync(l => l.Id == booking.LeaseId);
             if (lease == null || !lease.EndDate.HasValue || lease.AdvanceRefundDue <= 0 || lease.AdvanceRefundReceipt != null)
                 return BadRequest();
             lease.AdvanceRefundReceipt = receipt;

@@ -516,6 +516,9 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Property<DateOnly?>("FinalRentCreditMonth")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsSandbox")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("LastMonthPrepaid")
                         .HasColumnType("bit");
 
@@ -524,6 +527,9 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<DateOnly?>("NextRentInvoiceMonth")
                         .IsConcurrencyToken()
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("RequestedMoveOut")
                         .HasColumnType("date");
 
                     b.Property<DateOnly>("StartDate")
@@ -543,13 +549,15 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("UnitId")
                         .IsUnique()
                         .HasFilter("[EndDate] IS NULL");
 
-                    b.ToTable("Leases");
+                    b.HasIndex("TenantId", "EndDate");
+
+                    b.ToTable("Leases", (string)null);
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("DhakaRent.Entities.Models.ListingMedia", b =>
@@ -1184,6 +1192,9 @@ namespace DhakaRent.DataAccess.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<bool>("HoldsUnit")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("LateFeeAgreed")
                         .HasColumnType("bit");
 
                     b.Property<DateTime?>("LeaseConfirmedUtc")

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DhakaRent.Web.UI.ViewComponents;
 
-public record MonthlyPayment(int BookingId, string Home, RentInvoice Bill, bool CheckoutEnabled);
+public record MonthlyPayment(int BookingId, string Home, RentInvoice Bill, bool CheckoutEnabled, bool Sandbox);
 
 public class MonthlyPaymentsViewComponent(ApplicationDbContext db, SslCommerzGateway gateway, IConfiguration config) : ViewComponent
 {
@@ -17,10 +17,12 @@ public class MonthlyPaymentsViewComponent(ApplicationDbContext db, SslCommerzGat
         var today = OwnerSubscription.Today;
         var token = HttpContext.RequestAborted;
         if (tenant == null) return View(new List<MonthlyPayment>());
-        if (await db.Leases.AnyAsync(l => l.TenantId == tenant && l.LastMonthPrepaid && l.EndDate == null && l.NextRentInvoiceMonth <= today, token))
+        if (await db.OccupancyLeases.AnyAsync(l => l.TenantId == tenant && l.LastMonthPrepaid && l.EndDate == null && l.NextRentInvoiceMonth <= today, token))
             await RentalSchedule.IssueDueRentAsync(db, today, token, tenant);
 
-        var openBills = await (from i in db.Invoices.AsNoTracking().Include(i => i.Charges).Include(i => i.Payments)
+        await DhakaRent.DataAccess.Repositories.RentLateFees.AssessAsync(db, today, token, tenant);
+
+        var openBills = await (from i in db.OccupancyInvoices.AsNoTracking().Include(i => i.Charges).Include(i => i.Payments)
             join b in db.Set<RentalBooking>() on (int?)i.LeaseAgreementId equals b.LeaseId
             where b.DirectTerms && b.TenantId == tenant && i.Month <= today &&
                 i.Charges.Sum(c => c.Amount) > (i.Payments.Sum(p => (decimal?)p.Amount) ?? 0)
@@ -32,7 +34,7 @@ public class MonthlyPaymentsViewComponent(ApplicationDbContext db, SslCommerzGat
             var b = group.First().Booking;
             var merchant = await gateway.ForRentalAsync(b);
             var enabled = merchant.Enabled && merchant.Sandbox == b.Sandbox && (merchant.Sandbox || config.GetValue<bool>("RentalBookings:LiveCollectionsEnabled"));
-            rows.AddRange(group.Select(row => new MonthlyPayment(b.Id, b.ListingTitle, row.Bill, enabled)));
+            rows.AddRange(group.Select(row => new MonthlyPayment(b.Id, b.ListingTitle, row.Bill, enabled, b.Sandbox == true)));
         }
         return View(rows);
     }

@@ -6,10 +6,15 @@
 }
 <h1>My home and rental history</h1><p><a asp-controller="RentalDesk" asp-action="Index">Lease details, departure date and receipts</a></p>
 @await Component.InvokeAsync("UpcomingLeases")
+@if (sandbox.Any(s => s.NeedsReview))
+{
+    <h2 class="h4">Handover awaiting occupancy review</h2>
+    @foreach (var demo in sandbox.Where(s => s.NeedsReview)) { <partial name="_SandboxLease" model="demo" /> }
+}
 @foreach (var current in new[] { true, false })
 {
     var stays = Model.Where(s => (s.MoveOut == null) == current).ToList();
-    var demos = sandbox.Where(s => (s.MoveOut == null) == current).ToList();
+    var demos = sandbox.Where(s => !s.NeedsReview && !s.Archived && (s.MoveOut == null) == current).ToList();
     <section class="mb-4">
         <h2 class="h4">@(current ? "Current home" : "Past homes")</h2>
         @if (stays.Count == 0 && demos.Count == 0)
@@ -44,5 +49,11 @@
             <partial name="_SandboxLease" model="demo" />
         }
     </section>
+}
+@if (sandbox.Any(s => s.Archived))
+{
+    <details><summary>Archived test records</summary>
+        @foreach (var demo in sandbox.Where(s => s.Archived)) { <partial name="_SandboxLease" model="demo" /> }
+    </details>
 }
 <a asp-controller="RentalDesk" asp-action="Index">View leases and billing</a>

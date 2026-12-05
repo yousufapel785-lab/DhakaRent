@@ -22,14 +22,14 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         Money(rent, true);
         Money(deposit);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        if (await db.TenantHasHomeAsync(tenantId, start) ||
+        if (await db.UnresolvedDemoHomes.AnyAsync(b => b.UnitId == unitId) || await db.TenantHasHomeAsync(tenantId, start) ||
             await db.Leases.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.EndDate == null))
             throw new ArgumentException("This tenant already has an approved reservation or an open lease.");
         var unit = await db.RentalUnits.SingleOrDefaultAsync(u => u.Id == unitId && u.Floor.Building.OwnerId == ownerId &&
             !u.Floor.Building.IsArchived && u.OccupancyStatus == UnitOccupancyStatus.Vacant);
         if (unit == null || start == default || start > Today || dueDay is < 1 or > 28)
             throw new ArgumentException("Choose a vacant unit, a start date up to today and a due day from 1 to 28.");
-        if (await db.Leases.AnyAsync(l => l.UnitId == unitId && (l.EndDate == null || l.EndDate >= start)))
+        if (await db.OccupancyLeases.AnyAsync(l => l.UnitId == unitId && (l.EndDate == null || l.EndDate >= start)))
             throw new ArgumentException("These dates overlap an existing lease.");
 
         var lease = new LeaseAgreement
@@ -52,7 +52,7 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
     public async Task ApplyFinalRentAsync(string ownerId, int leaseId)
     {
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var lease = await Owned(ownerId).SingleOrDefaultAsync(l => l.Id == leaseId);
+        var lease = await db.OccupancyLeases.SingleOrDefaultAsync(l => l.Id == leaseId && l.Unit.Floor.Building.OwnerId == ownerId);
         if (lease == null || !lease.LastMonthPrepaid || lease.EndDate.HasValue || lease.FinalRentCreditMonth.HasValue)
             throw new ArgumentException("Choose an active lease with an unused final-month advance.");
         var today = Today;
@@ -66,7 +66,7 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
 
     private async Task CreditFinalRent(LeaseAgreement lease, DateOnly month)
     {
-        var final = await db.Invoices.Include(i => i.Charges).Include(i => i.Payments)
+        var final = await db.OccupancyInvoices.Include(i => i.Charges).Include(i => i.Payments)
             .SingleOrDefaultAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month);
         if (final == null)
         {
@@ -90,16 +90,25 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
     public async Task EndAsync(string ownerId, int leaseId, DateOnly end)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var lease = await Owned(ownerId).Include(l => l.Unit).SingleOrDefaultAsync(l => l.Id == leaseId && l.EndDate == null);
+        var lease = await db.OccupancyLeases.Where(l => l.Unit.Floor.Building.OwnerId == ownerId).Include(l => l.Unit).SingleOrDefaultAsync(l => l.Id == leaseId && l.EndDate == null);
         if (lease == null || end < lease.StartDate || end > Today || lease.AwaitingHandover ||
-            await db.Invoices.AnyAsync(i => i.LeaseAgreementId == leaseId && i.Month > end))
+            await db.OccupancyInvoices.AnyAsync(i => i.LeaseAgreementId == leaseId && i.Month > end))
             throw new ArgumentException("Choose an active lease and a valid move-out date covering all billed months.");
+        if (lease.LastMonthPrepaid && lease.NextRentInvoiceMonth <= end)
+            await RecurringRent.IssueAsync(db, end, default, leaseId: lease.Id);
         if (lease.LastMonthPrepaid && !lease.FinalRentCreditMonth.HasValue)
             await CreditFinalRent(lease, new DateOnly(end.Year, end.Month, 1));
+        if (lease.IsSandbox)
+        {
+            var booking = await db.Set<RentalBooking>().SingleAsync(b => b.LeaseId == lease.Id);
+            booking.SandboxMoveOut = end;
+            booking.Record(ownerId, $"Owner recorded key return on {end:yyyy-MM-dd}.");
+        }
         lease.EndDate = end;
         lease.NextRentInvoiceMonth = null;
         lease.TermRevision++;
-        lease.Unit.OccupancyStatus = UnitOccupancyStatus.Vacant;
+        lease.Unit.OccupancyStatus = await db.UnresolvedDemoHomes.AnyAsync(b => b.UnitId == lease.UnitId)
+            ? UnitOccupancyStatus.Occupied : UnitOccupancyStatus.Vacant;
         db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"lease-{leaseId}-ended",
             Message = $"Move-out recorded for lease #{leaseId} on {end:dd MMM yyyy}." });
         await db.SaveChangesAsync();
@@ -166,6 +175,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         Money(amount, true);
         reference = reference?.Trim() ?? "";
         if (reference.Length is < 1 or > 100) throw new ArgumentException("Enter a payment reference of up to 100 characters.");
+        if (await Owned(ownerId).AnyAsync(l => l.Invoices.Any(i => i.Id == invoiceId)))
+            await RentLateFees.AssessAsync(db, Today, default, invoice: invoiceId);
         var invoice = await db.Invoices.Include(i => i.Charges).Include(i => i.Payments)
             .SingleOrDefaultAsync(i => i.Id == invoiceId && i.Lease.Unit.Floor.Building.OwnerId == ownerId);
         if (invoice == null || amount > invoice.Balance || invoice.Payments.Any(p => p.Reference.Equals(reference, StringComparison.OrdinalIgnoreCase)))

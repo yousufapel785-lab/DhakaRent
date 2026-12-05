@@ -8,7 +8,7 @@
         {
             var bill = row.Bill;
             <article class="border-top py-2">
-                <h3 class="h5">@row.Home · @bill.Month.ToString("MMMM yyyy")</h3>
+                <h3 class="h5">@(row.Sandbox ? "Sandbox · " : "")@row.Home · @bill.Month.ToString("MMMM yyyy")</h3>
                 <p>@(bill.DueDate < OwnerSubscription.Today ? "Overdue since" : "Due by") @bill.DueDate.ToString("dd MMM yyyy")</p>
                 @foreach (var charge in bill.Charges) { <div>@charge.Description · ৳@charge.Amount.ToString("N2")</div> }
                 <p><strong>Outstanding ৳@bill.Balance.ToString("N2")</strong></p>

@@ -15,11 +15,19 @@ namespace DhakaRent.DataAccess.Context
         {
         }
 
+        // Participant screens may include test invoices. Financial reports use the default live-only filter.
+        public IQueryable<LeaseAgreement> OccupancyLeases => Leases.IgnoreQueryFilters(["LiveLedger"]);
+        public IQueryable<RentInvoice> OccupancyInvoices => Invoices.IgnoreQueryFilters(["LiveLedger"]);
+        public IQueryable<RentalBooking> UnresolvedDemoHomes => Set<RentalBooking>().Where(b =>
+            b.Sandbox == true && b.LeaseId == null && b.SandboxMoveOut == null && b.PaidUtc != null &&
+            b.TenantConfirmed && b.OwnerConfirmed && (b.Stage == BookingStage.Completed || b.Stage == BookingStage.PayoutDue));
+
         public async Task<bool> TenantHasHomeAsync(string tenantId, DateOnly start, int? bookingId = null, int? leaseId = null) =>
+            await UnresolvedDemoHomes.AnyAsync(b => b.TenantId == tenantId && b.Id != bookingId) ||
             await Set<RentalBooking>().AnyAsync(b => b.TenantId == tenantId && b.HoldsUnit && b.Id != bookingId) ||
             await Leases.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.Id != leaseId &&
                 (l.EndDate == null && (l.ConfirmedMoveOut == null || l.ConfirmedMoveOut >= start) ||
-                 l.EndDate >= start && l.ConfirmedMoveOut != null));
+                 !l.AwaitingHandover && (l.EndDate > start || l.EndDate >= start && l.ConfirmedMoveOut != null)));
 
         public IQueryable<OwnerSubscription> ActiveRentAccounting(DateOnly today) =>
             Set<OwnerSubscription>().Where(p => p.AccessFrom <= today && p.AccessThrough >= today);
@@ -122,10 +130,15 @@ namespace DhakaRent.DataAccess.Context
             builder.Entity<LeaseAgreement>().HasOne<ApplicationUser>().WithMany().HasForeignKey(l => l.TenantId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<LeaseAgreement>().HasOne(l => l.Unit).WithMany().HasForeignKey(l => l.UnitId).OnDelete(DeleteBehavior.Restrict);
             // Operational billing and occupancy queries begin at physical handover.
-            builder.Entity<LeaseAgreement>().HasQueryFilter(l => !l.AwaitingHandover);
-            builder.Entity<RentInvoice>().HasQueryFilter(i => !i.Lease.AwaitingHandover);
-            builder.Entity<ManualPayment>().HasQueryFilter(p => !p.Invoice.Lease.AwaitingHandover);
+            builder.Entity<LeaseAgreement>().HasQueryFilter("Handover", l => !l.AwaitingHandover)
+                .HasQueryFilter("LiveLedger", l => !l.IsSandbox);
+            builder.Entity<RentInvoice>().HasQueryFilter("Handover", i => !i.Lease.AwaitingHandover)
+                .HasQueryFilter("LiveLedger", i => !i.Lease.IsSandbox);
+            builder.Entity<ManualPayment>().HasQueryFilter("Handover", p => !p.Invoice.Lease.AwaitingHandover)
+                .HasQueryFilter("LiveLedger", p => !p.Invoice.Lease.IsSandbox);
+            builder.Entity<LeaseAgreement>().ToTable("Leases", t => t.UseSqlOutputClause(false));
             builder.Entity<LeaseAgreement>().HasIndex(l => l.UnitId).IsUnique().HasFilter("[EndDate] IS NULL");
+            builder.Entity<LeaseAgreement>().HasIndex(l => new { l.TenantId, l.EndDate });
             builder.Entity<RentInvoice>().HasIndex(i => new { i.LeaseAgreementId, i.Month }).IsUnique();
             builder.Entity<RentInvoice>().HasOne(i => i.Lease).WithMany(l => l.Invoices).HasForeignKey(i => i.LeaseAgreementId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<ManualPayment>().HasIndex(p => new { p.RentInvoiceId, p.Reference }).IsUnique();

@@ -65,6 +65,7 @@
                 }
                 @if (lease.AdvanceRefundDue > 0) { <p>Unused advance · ৳@lease.AdvanceRefundDue.ToString("N2") · @(lease.AdvanceRefundReceipt ?? "Awaiting refund")</p> }
             }
+            @if (lease.EndDate == null && lease.ConfirmedMoveOut == null) { <partial name="_MoveOutRequest" model="@((lease.Id, lease.RequestedMoveOut))" /> }
             @if (lease.AgreedUntil.HasValue) { <p>Agreed end date @lease.AgreedUntil.Value.ToString("dd MMM yyyy")</p> }
             @if (lease.ConfirmedMoveOut.HasValue)
             { <p>Confirmed move-out · @lease.ConfirmedMoveOut.Value.ToString("dd MMM yyyy")</p> }
@@ -114,8 +115,8 @@
                 }
                 @if (lease.EndDate == null)
                 {
-                    <details><summary>Record move-out</summary><form asp-action="End" method="post" class="desk-form">
-                        <input type="hidden" name="leaseId" value="@lease.Id" /><label>End date<input required type="date" name="end" max="@today" /></label>
+                    <details><summary>Record move-out</summary><p>After the tenant returns the keys, record the actual date to close the lease and release the unit.</p><form asp-action="End" method="post" class="desk-form">
+                        <input type="hidden" name="leaseId" value="@lease.Id" /><label>End date<input required type="date" name="end" value="@(lease.RequestedMoveOut?.ToString("yyyy-MM-dd"))" max="@today" /></label>
                         <button class="btn btn-outline-secondary">End lease</button>
                     </form></details>
                 }

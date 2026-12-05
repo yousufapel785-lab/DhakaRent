@@ -93,7 +93,7 @@
     "path": "RentalDesk",
     "title": {"en": "Pay monthly rent and get a receipt", "bn": "মাসিক ভাড়া ও রসিদ"},
     "examples": ["pay monthly rent utility bill receipt overdue", "vara dibo monthly bill receipt kothay", "মাসিক ভাড়া পরিশোধ রসিদ", "ভাড়া কিভাবে দিবো", "মাসের ভাড়া কত বাকি", "rent due date when to pay"],
-    "steps": {"en": ["Open Bills and receipts. Find the home, invoice month, utilities and outstanding balance.", "For a live online lease, the next monthly bill appears from the 1st and is due by the 10th. Pay an open bill using its checkout.", "Open the payment history for the invoice and receipt. A manual lease shows payments recorded by the owner."], "bn": ["Bills and receipts খুলে বাসা, বিলের মাস, ইউটিলিটি ও বকেয়া দেখুন।", "লাইভ অনলাইন লিজে পরের মাসের বিল ১ তারিখ থেকে আসে, ১০ তারিখের মধ্যে দিতে হয়। বকেয়া বিলে checkout থেকে দিন।", "ইনভয়েস ও রসিদ পেতে payment history খুলুন। ম্যানুয়াল লিজে Owner-এর রেকর্ড করা পেমেন্ট দেখবেন।"]}
+    "steps": {"en": ["Open Dashboard → Monthly rent payments from the 1st. Choose the month and review rent and utilities.", "Pay by the 10th, Dhaka time. Under new booking terms, from the 11th the fee is 1% of unpaid base rent, once per bill, up to ৳300. Open Bills and receipts to see the payment."], "bn": ["মাসের ১ তারিখ থেকে Dashboard → Monthly rent payments খুলে মাস, ভাড়া ও ইউটিলিটি দেখুন।", "ঢাকার সময় ১০ তারিখের মধ্যে পেমেন্ট করুন। নতুন শর্তে ১১ তারিখ থেকে বকেয়া মূল ভাড়ার ১% জরিমানা, মাসে একবার, সর্বোচ্চ ৳৩০০। Bills and receipts-এ রসিদ পাবেন।"]}
   },
   {
     "id": "stays",
@@ -101,7 +101,7 @@
     "path": "Tenant/RentalHistory",
     "title": {"en": "See my current and past homes", "bn": "বর্তমান ও আগের বাসা দেখুন"},
     "examples": ["my rental history which home landlord how long", "ami kon basay vara achi history", "আগের বাসার ইতিহাস মালিক"],
-    "steps": {"en": ["Open My home. Current home shows the building, unit, owner and move-in date.", "Scroll to Past homes for completed leases. Until both sides confirm the keys, check Upcoming leases. After a sandbox handover, open the sandbox lease under Current home for the test receipt."], "bn": ["My home খুলুন। Current home-এ বিল্ডিং, ইউনিট, মালিক ও ওঠার তারিখ পাবেন।", "শেষ হওয়া লিজ Past homes-এ দেখুন। দুই পক্ষ চাবি নিশ্চিত করা পর্যন্ত Upcoming leases দেখুন। Sandbox-এ হস্তান্তর শেষ হলে Current home থেকে লিজ ও পরীক্ষামূলক রসিদ খুলুন।"]}
+    "steps": {"en": ["Open My home. Current home shows the building, unit, owner and move-in date.", "Scroll to Past homes for completed leases. Until both sides confirm the keys, check Upcoming leases. After a sandbox handover, open the sandbox lease under Current home for the test receipt.", "To leave, open Bills and receipts → Request move-out and send a date. After returning the keys, the owner records your move-out."], "bn": ["My home খুলুন। Current home-এ বিল্ডিং, ইউনিট, মালিক ও ওঠার তারিখ পাবেন।", "শেষ হওয়া লিজ Past homes-এ দেখুন। দুই পক্ষ চাবি নিশ্চিত করা পর্যন্ত Upcoming leases দেখুন। Sandbox-এ হস্তান্তর শেষ হলে Current home থেকে লিজ ও পরীক্ষামূলক রসিদ খুলুন।", "বাসা ছাড়তে Bills and receipts → Request move-out থেকে তারিখ পাঠান। চাবি ফেরত পাওয়ার পরে মালিক লিজ শেষ করবেন।"]}
   },
   {
     "id": "departure",
@@ -309,7 +309,7 @@
     "path": "Applications",
     "title": {"en": "Understand a sandbox payment", "bn": "স্যান্ডবক্স পেমেন্ট বুঝুন"},
     "examples": ["sandbox test payment no lease coverage demo", "sandbox e lease holo na keno", "স্যান্ডবক্স টেস্ট পেমেন্ট লাইভ লিজ"],
-    "steps": {"en": ["Open the booking receipt and check whether it says Sandbox.", "Sandbox simulates checkout and handover. A real lease and monthly rent ledger follow verified live payment, owner lease confirmation and handover."], "bn": ["বুকিংয়ের রসিদে Sandbox লেখা আছে কিনা দেখুন।", "Sandbox-এ checkout ও handover পরীক্ষা হয়। যাচাইকৃত লাইভ পেমেন্ট, Owner-এর লিজ নিশ্চিতকরণ ও চাবি হস্তান্তরের পর প্রকৃত লিজ ও মাসিক হিসাব চালু হয়।"]}
+    "steps": {"en": ["Open the booking receipt and check whether it says Sandbox.", "After both parties confirm the keys, the unit is occupied. Sandbox monthly bills use test checkout. The owner records the key return to reopen the unit."], "bn": ["বুকিংয়ের রসিদে Sandbox লেখা আছে কিনা দেখুন।", "দুই পক্ষ চাবি নিশ্চিত করলে ইউনিট ভাড়া হয়ে যায়। Sandbox-এর মাসিক বিল পরীক্ষামূলক চেকআউটে দেওয়া যায়। মালিক চাবি ফেরত নথিভুক্ত করলে ইউনিট খালি হয়।"]}
   },
   {
     "id": "ownerreply",
