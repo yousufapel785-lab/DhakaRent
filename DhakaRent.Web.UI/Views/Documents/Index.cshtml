@@ -3,12 +3,12 @@
 @{ViewData["Title"]="Private documents";}
 <h1>Private documents</h1>
 @if(TempData["DocumentError"] is string error){<p role="alert" class="alert alert-warning">@error</p>}
-@if (ViewData["UploadsEnabled"] is true && (User.IsInRole("PropertyOwner") || User.IsInRole("Tenant")))
+@if (ViewData["UploadsEnabled"] is true && (User.IsInRole("PropertyOwner") || User.IsInRole("Tenant") && ViewBag.SelectedLease == null))
 {
     <form asp-action="Upload" method="post" enctype="multipart/form-data" class="card card-body mb-3">
         @if(User.IsInRole("PropertyOwner")){
             <label>Lease agreement<select name="leaseId" required class="form-select"><option value="">Choose lease</option>
-            @foreach(var id in (List<int>)ViewData["LeaseIds"]!){<option value="@id">Lease #@id</option>}</select></label>
+            @foreach(var id in (List<int>)ViewData["LeaseIds"]!){<option value="@id" selected="@(ViewBag.SelectedLease == id)">Lease #@id</option>}</select></label>
             <p>The owner and the primary tenant can download this agreement.</p>
         }else{<p>Upload a tenant profile document for internal review. You and platform administrators can download it. Do not upload national IDs or tax records here.</p>}
         <label>PDF (up to 5 MB)<input type="file" name="document" accept="application/pdf" required class="form-control" /></label>

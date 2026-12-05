@@ -119,7 +119,7 @@
 
             <p>
                 <strong>Owner Name:</strong>
-                @Model.OwnerName
+                <a asp-controller="AccountReview" asp-action="Details" asp-route-id="@ViewData["OwnerId"]">@Model.OwnerName · Review owner account</a>
             </p>
 
             <p>

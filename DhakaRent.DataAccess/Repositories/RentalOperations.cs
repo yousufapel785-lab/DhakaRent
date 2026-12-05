@@ -22,7 +22,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         Money(rent, true);
         Money(deposit);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        if (await db.TenantHasHomeAsync(tenantId))
+        if (await db.TenantHasHomeAsync(tenantId, start) ||
+            await db.Leases.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.EndDate == null))
             throw new ArgumentException("This tenant already has an approved reservation or an open lease.");
         var unit = await db.RentalUnits.SingleOrDefaultAsync(u => u.Id == unitId && u.Floor.Building.OwnerId == ownerId &&
             !u.Floor.Building.IsArchived && u.OccupancyStatus == UnitOccupancyStatus.Vacant);
@@ -78,7 +79,7 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
             db.Invoices.Add(final);
         }
         // Rent is settled first. Money already paid against final rent is returned, not applied to utilities.
-        var rentDue = Math.Max(0, lease.MonthlyRent - final.Payments.Sum(p => p.Amount));
+        var rentDue = Math.Max(0, final.Charges.Where(c => c.Description == "Rent").Sum(c => c.Amount) - final.Payments.Sum(p => p.Amount));
         var applied = Math.Min(lease.Deposit, rentDue);
         if (applied > 0) final.Charges.Add(new InvoiceCharge { Description = "Final rent covered by lease advance", Amount = -applied });
         lease.AdvanceRefundDue += lease.Deposit - applied;
@@ -90,7 +91,7 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var lease = await Owned(ownerId).Include(l => l.Unit).SingleOrDefaultAsync(l => l.Id == leaseId && l.EndDate == null);
-        if (lease == null || end < lease.StartDate || end > Today ||
+        if (lease == null || end < lease.StartDate || end > Today || lease.AwaitingHandover ||
             await db.Invoices.AnyAsync(i => i.LeaseAgreementId == leaseId && i.Month > end))
             throw new ArgumentException("Choose an active lease and a valid move-out date covering all billed months.");
         if (lease.LastMonthPrepaid && !lease.FinalRentCreditMonth.HasValue)
@@ -113,7 +114,7 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         if (lease?.LastMonthPrepaid != true && !await db.ActiveRentAccounting(Today).AnyAsync(s => s.OwnerId == ownerId))
             throw new ArgumentException("Open Rent accounting to start your trial or renew before issuing a new invoice.");
         month = new DateOnly(month.Year, month.Month, 1);
-        if (lease == null || month < new DateOnly(lease.StartDate.Year, lease.StartDate.Month, 1) || month > lease.EndDate || month > Today)
+        if (lease == null || month < new DateOnly(lease.StartDate.Year, lease.StartDate.Month, 1) || month > lease.EndDate || month > lease.ConfirmedMoveOut || month > Today)
             throw new ArgumentException("Choose a billing month within the lease, up to the current month.");
         var existing = await db.Invoices.Include(i => i.Charges).SingleOrDefaultAsync(i => i.LeaseAgreementId == leaseId && i.Month == month);
         if (existing != null && (!lease.LastMonthPrepaid || existing.UtilitiesPosted))

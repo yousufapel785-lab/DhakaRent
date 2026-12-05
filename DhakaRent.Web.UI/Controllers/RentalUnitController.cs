@@ -60,6 +60,9 @@ namespace DhakaRent.Web.UI.Controllers
             var units = await _unitFacade
                 .GetByFloorAsync(floorId, ownerId);
 
+            ViewBag.Listings = await _db.Properties.Where(p => p.OwnerId == ownerId && p.UnitId != null &&
+                p.Unit!.FloorId == floorId && p.ListingStatus != ListingStatus.Inactive && p.ListingStatus != ListingStatus.Rented)
+                .ToDictionaryAsync(p => p.UnitId!.Value, p => p.Id);
             return View(units);
         }
 

@@ -60,7 +60,15 @@ public class RentalBooking
     [Column(TypeName = "decimal(18,2)")] public decimal Electricity { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Service { get; set; }
     [NotMapped] public decimal Utilities => Water + Gas + Electricity + Service;
-    [NotMapped] public decimal MoveInTotal => 2 * MonthlyRent + Utilities;
+    [Column(TypeName = "decimal(18,2)")] public decimal? QuotedFirstRent { get; set; }
+    [NotMapped] public decimal FirstRent => QuotedFirstRent ?? MonthlyRent;
+    [NotMapped] public decimal MoveInTotal => MonthlyRent + FirstRent + Utilities;
+
+    public static decimal ProratedRent(decimal rent, DateOnly moveIn)
+    {
+        var days = DateTime.DaysInMonth(moveIn.Year, moveIn.Month);
+        return decimal.Round(rent * (days - moveIn.Day + 1) / days, 2, MidpointRounding.AwayFromZero);
+    }
 
     public IEnumerable<InvoiceCharge> UtilityCharges()
     {

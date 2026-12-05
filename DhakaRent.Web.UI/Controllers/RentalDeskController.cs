@@ -87,8 +87,8 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             if (lease == null || agreedUntil < lease.StartDate || depositObligations?.Length > 500 ||
                 (lease.AgreedUntil.HasValue && (!agreedUntil.HasValue || agreedUntil < lease.AgreedUntil)))
                 throw new ArgumentException("Keep the existing end date or select a later one and enter up to 500 characters.");
-            if (lease.EndDate.HasValue && agreedUntil != lease.AgreedUntil)
-                throw new ArgumentException("An ended lease cannot be renewed.");
+            if ((lease.EndDate.HasValue || lease.ConfirmedMoveOut.HasValue) && agreedUntil != lease.AgreedUntil)
+                throw new ArgumentException("A lease with a confirmed departure cannot be extended.");
             if (lease.AgreedUntil != agreedUntil)
             {
                 db.AuditEvents.Add(new() { ActorId = Actor, Action = "Lease term recorded", Resource = $"Lease/{leaseId}/{agreedUntil:yyyy-MM-dd}" });
@@ -108,6 +108,21 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             }
             await db.SaveChangesAsync();
         });
+
+    [HttpPost, Authorize(Roles = "Tenant")]
+    public Task<IActionResult> ConfirmDeparture(int leaseId, DateOnly date) => Change(async () =>
+    {
+        var lease = await db.Leases.SingleOrDefaultAsync(l => l.Id == leaseId && l.TenantId == Actor && l.EndDate == null);
+        if (lease == null || lease.AwaitingHandover || date == DateOnly.MaxValue || date != lease.AgreedUntil || date < DhakaRent.Entities.Models.OwnerSubscription.Today)
+            throw new ArgumentException("Choose the current agreed end date of your active lease.");
+        if (lease.ConfirmedMoveOut == date) return;
+        lease.ConfirmedMoveOut = date;
+        lease.TermRevision++;
+        db.Add(new DhakaRent.Entities.Models.RentalNotice { UserId = await db.RentalUnits.Where(u => u.Id == lease.UnitId)
+            .Select(u => u.Floor.Building.OwnerId).SingleAsync(), EventKey = $"departure-{lease.Id}-{lease.TermRevision}",
+            Message = $"Tenant confirmed move-out on {date:dd MMM yyyy} for lease #{lease.Id}." });
+        await db.SaveChangesAsync();
+    });
 
     [HttpGet]
     public async Task<IActionResult> Receipt(int id)

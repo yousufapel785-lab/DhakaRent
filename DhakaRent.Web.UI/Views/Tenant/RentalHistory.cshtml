@@ -3,7 +3,7 @@
     ViewData["Title"] = "My rental history";
     var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(6));
 }
-<h1>My rental history</h1>
+<h1>My home and rental history</h1><p><a asp-controller="RentalDesk" asp-action="Index">Lease details, departure date and receipts</a></p>
 @await Component.InvokeAsync("UpcomingLeases")
 @foreach (var current in new[] { true, false })
 {

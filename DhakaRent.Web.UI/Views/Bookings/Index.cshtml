@@ -1,8 +1,8 @@
 @model List<DhakaRent.Entities.Models.RentalBooking>
 @{ ViewData["Title"] = "Rental bookings"; }
-<h1>Rental bookings</h1>
+<h1>@(User.IsInRole("Admin") && ViewBag.Account == null ? "Booking payment issues" : "Rental bookings")</h1>
 @if (User.IsInRole("PropertyOwner")) { <a asp-controller="RentalMerchant" asp-action="Index">Rental payment account</a> }
-@if (Model.Count == 0) { <p>No booking requests yet.</p> }
+@if (Model.Count == 0) { <p>@(User.IsInRole("Admin") && ViewBag.Account == null ? "No booking payment issues awaiting review." : "No booking requests yet.")</p> }
 @foreach (var b in Model)
 {
     <article class="card card-body mb-3"><h2 class="h5"><a asp-action="Details" asp-route-id="@b.Id">@b.ListingTitle · Booking #@b.Id</a></h2>

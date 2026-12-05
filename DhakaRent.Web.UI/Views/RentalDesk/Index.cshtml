@@ -7,7 +7,9 @@
     var canBill = ViewData["CanBill"] is true;
     var today = DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd");
 }
-<h1>Leases and billing</h1>
+<h1>@(owner ? "Tenants and leases" : "Bills and receipts")</h1>
+<p><a asp-controller="Documents" asp-action="Index">Private documents</a></p>
+@if (!owner) { @await Component.InvokeAsync("MonthlyPayments") }
 @await Component.InvokeAsync("UpcomingLeases")
 <partial name="_SuccessMessage" />
 @if (ViewData["Notices"] is List<string> notices && notices.Count > 0)
@@ -43,6 +45,7 @@
         <section class="card card-body mb-3">
             <h3 id="lease-@lease.Id">Unit @lease.Unit.UnitNumber · Lease #@lease.Id</h3>
             <p>@lease.StartDate.ToString("dd MMM yyyy") – @(lease.EndDate?.ToString("dd MMM yyyy") ?? "Active") · Rent ৳@lease.MonthlyRent.ToString("N2") · @(lease.LastMonthPrepaid ? "Final month prepaid" : "Deposit") ৳@lease.Deposit.ToString("N2") · Due day @lease.DueDay</p>
+            <p><a asp-controller="Documents" asp-action="Index" asp-route-leaseId="@lease.Id">Lease documents</a></p>
             @if (lease.LastMonthPrepaid)
             {
                 <p>Prepaid final month · ৳@lease.Deposit.ToString("N2") · Utilities are billed separately on the same monthly invoice.</p>
@@ -58,6 +61,17 @@
                 @if (lease.AdvanceRefundDue > 0) { <p>Unused advance · ৳@lease.AdvanceRefundDue.ToString("N2") · @(lease.AdvanceRefundReceipt ?? "Awaiting refund")</p> }
             }
             @if (lease.AgreedUntil.HasValue) { <p>Agreed end date @lease.AgreedUntil.Value.ToString("dd MMM yyyy")</p> }
+            @if (lease.ConfirmedMoveOut.HasValue)
+            { <p>Confirmed move-out · @lease.ConfirmedMoveOut.Value.ToString("dd MMM yyyy")</p> }
+            else if (!owner && lease.EndDate == null && !lease.AwaitingHandover && lease.AgreedUntil >= OwnerSubscription.Today)
+            {
+                <form asp-action="ConfirmDeparture" method="post" class="mb-3">
+                    <input type="hidden" name="leaseId" value="@lease.Id" />
+                    <input type="hidden" name="date" value="@lease.AgreedUntil.Value.ToString("yyyy-MM-dd")" />
+                    <p>Confirm this as your final day to book your next home from the following day. This fixes the departure date.</p>
+                    <button class="btn btn-outline-primary">Confirm move-out date</button>
+                </form>
+            }
             @if (!string.IsNullOrEmpty(lease.DepositObligations)) { <p>Deposit obligations · @lease.DepositObligations</p> }
             @if (owner)
             {

@@ -17,11 +17,9 @@
     <nav class="mt-4" aria-label="Tenant activity">
         <h2>My activity</h2>
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-primary" asp-action="RentalHistory">My rental history</a>
+            <a class="btn btn-outline-primary" asp-controller="Applications" asp-action="Index">My applications</a>
+            <a class="btn btn-outline-primary" asp-action="RentalHistory">My home</a>
             <a class="btn btn-outline-primary" asp-controller="SavedProperty" asp-action="Index">My wishlist</a>
-            <a class="btn btn-outline-primary" asp-controller="PropertyInquiry" asp-action="Index">My inquiries</a>
-            <a class="btn btn-outline-primary" asp-controller="ViewingRequest" asp-action="Index">My viewing requests</a>
-            <a class="btn btn-outline-primary" asp-controller="Messaging" asp-action="Index">My conversations</a>
         </div>
     </nav>
 </section>

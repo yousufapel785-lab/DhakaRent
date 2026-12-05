@@ -16,6 +16,8 @@
 
     <div class="mb-4">
         <h1>Browse properties</h1>
+        @if (isTenant) { <p><a asp-controller="SavedProperty" asp-action="Index">My wishlist</a> · <a asp-controller="RentEstimate" asp-action="Index">AI rent estimate</a></p> }
+
         <p class="text-muted">
             <img src="~/icons/shield-check.svg" width="18" height="18" alt="" /> Listings are reviewed before they appear here.
         </p>

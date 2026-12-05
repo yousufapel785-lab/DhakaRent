@@ -85,6 +85,7 @@
 
             <p class="property-location mb-3">@Model.Area, Dhaka</p>
 
+            <p class="small">Listing reviewed · @(ViewData["VerifiedOwner"] is true ? "Owner identity reviewed" : "Owner identity review pending")</p>
             <!-- Monthly Rent -->
             <h3 class="property-rent mb-4">
 
@@ -112,13 +113,15 @@
             {
                 var today = DhakaRent.Entities.Models.OwnerSubscription.Today;
                 var first = Model.AvailableFrom is DateTime d && DateOnly.FromDateTime(d) > today ? DateOnly.FromDateTime(d) : today;
+                if (ViewData["PreviousMoveOut"] is DateOnly last && last >= first) first = last.AddDays(1);
                 <details id="booking" class="mb-3" open="@Model.OpenBooking">
                     <summary class="btn btn-primary">Apply to book this home</summary>
-                    <p>Apply for free. If the owner approves, you have 24 hours to pay one month's advance, your full move-in month's rent and the quoted utilities in a single checkout.</p>
-                    <p>The advance covers your final month's rent. From the next calendar month, rent and utilities are due by the 10th. You can hold one approved reservation or lease at a time.</p>
+                    <p>Apply for free. If the owner approves, you have 24 hours to pay one month's advance, rent for the remaining days of your move-in month (including arrival day) and the quoted utilities in a single checkout.</p>
+                    <p>The advance covers your final month's rent. From the next calendar month, rent and utilities are due by the 10th. Your next home can start after a confirmed move-out. The owner quotes utilities separately before payment.</p>
                     <form asp-controller="Bookings" asp-action="Apply" method="post" class="desk-form">
                         <input type="hidden" name="propertyId" value="@propertyId"/>
-                        <label>Requested move-in<input type="date" name="moveIn" min="@first.ToString("yyyy-MM-dd")" value="@first.ToString("yyyy-MM-dd")" required/></label>
+                        <label>Requested move-in<input type="date" name="moveIn" data-quote-rent="@Model.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="@first.ToString("yyyy-MM-dd")" value="@first.ToString("yyyy-MM-dd")" required/></label>
+                        <p data-first-rent class="mb-1" aria-live="polite">First rent ৳@DhakaRent.Entities.Models.RentalBooking.ProratedRent(Model.MonthlyRent, first).ToString("N2") · Advance ৳@Model.MonthlyRent.ToString("N2"). Utilities are added to the owner's quote.</p>
                         <label>Number of residents<input type="number" name="occupants" min="1" max="100" value="1" required/></label>
                         <label><input name="accepted" type="checkbox" value="true" required/> I accept the move-in payment, monthly due date and handover terms.</label>
                         <button class="btn btn-primary">Submit booking application</button>
@@ -322,4 +325,8 @@
             <button class="btn btn-outline-primary">Send report</button>
         </form>
     </details>
+}
+
+@section Scripts {
+    <script src="~/js/move-in-quote.js" asp-append-version="true"></script>
 }

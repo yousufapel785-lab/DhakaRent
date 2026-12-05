@@ -60,7 +60,7 @@ async Task ApplyLegacy(string tenant)
 {
     await Booking(tenant,"Tenant").Apply(listing.Id,today,2,true);
     await db.Set<RentalBooking>().Where(b => b.TenantId == tenant && b.UnitId == unit.Id && b.Stage == BookingStage.Applied)
-        .ExecuteUpdateAsync(u => u.SetProperty(b => b.CombinedMoveIn,false).SetProperty(b => b.Advance,1000m));
+        .ExecuteUpdateAsync(u => u.SetProperty(b => b.QuotedFirstRent,(decimal?)null).SetProperty(b => b.CombinedMoveIn,false).SetProperty(b => b.Advance,1000m));
 }
 async Task Decide(int id,string actor,string role,string command) =>
     await Booking(actor,role).Decide(id,command,"fixture reason");
@@ -221,8 +221,12 @@ gateway = new SslCommerzGateway(http,config,db,protector);
 provider.Risk = "0";
 await Booking("one","Tenant").Apply(listing.Id,today.AddDays(5),1,true);
 await Booking("owner","PropertyOwner").Decide(6,"approve",null,100,200,300,400);
-provider.Expected = 31000;
-provider.Amount = "31000.00";
+Expect(await Booking("one","Tenant").Pay(6,"01700000000","Test","Dhaka") is RedirectToActionResult,
+    "An unreviewed owner collected a new live payment.");
+await As(new AccountReviewController(db),"admin","Admin").OwnerReview("owner",true,"Merchant identity checked");
+await Booking("owner","PropertyOwner").Decide(6,"approve",null,100,200,300,400);
+provider.Expected = 16000 + RentalBooking.ProratedRent(15000,today.AddDays(5));
+provider.Amount = provider.Expected.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 await Pay(6,"one");
 provider.Reference = (await Row(6)).Reference;
 await Booking("","").Notify(provider.Reference,"receipt");
@@ -249,6 +253,8 @@ var siblingHome = new Property { Title = "Same owner's second home", Address = "
     Unit = new RentalUnit { UnitNumber = "C", FloorId = otherHome.Unit!.FloorId } };
 db.Add(siblingHome);
 await db.SaveChangesAsync();
+secondOwner.OwnerVerifiedUtc = DateTime.UtcNow;
+await db.SaveChangesAsync();
 await As(new RentalMerchantController(db,protector,gateway),secondOwner.Id,"PropertyOwner").Save("ownerstore","otherkey");
 await Booking("two","Tenant").Apply(otherHome.Id,today,1,true);
 await Booking("two","Tenant").Apply(listing.Id,today.AddDays(1),1,true);
@@ -262,8 +268,9 @@ await Booking("two","Tenant").Apply((await db.Properties.OrderBy(p=>p.Id).FirstA
 Expect(await db.Set<RentalBooking>().CountAsync()==9,"Tenant applied to another home while reserved.");
 try { await ops.StartAsync("owner",unit.Id,"two",today,15000,0,10); throw new Exception("Manual lease bypassed tenant reservation."); }
 catch (ArgumentException) { }
-provider.Expected=17000;
-provider.Amount="17000.00";
+var firstRent = RentalBooking.ProratedRent(8000,today);
+provider.Expected = 9000 + firstRent;
+provider.Amount = provider.Expected.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 await Pay(7,"two");
 provider.Reference=(await Row(7)).Reference;
 await Booking("","").Notify(provider.Reference,"receipt");
@@ -274,11 +281,34 @@ await Decide(7,secondOwner.Id,"PropertyOwner","keys");
 await Decide(7,"two","Tenant","keys");
 var combinedLease=(await Row(7)).LeaseId!.Value;
 var prepaid = await db.Invoices.AsNoTracking().Include(i=>i.Charges).Include(i=>i.Payments).SingleAsync(i=>i.LeaseAgreementId==combinedLease);
-Expect(prepaid.Balance == 0 && prepaid.UtilitiesPosted && prepaid.Payments.Single().Amount == 9000 &&
+Expect(prepaid.Balance == 0 && prepaid.UtilitiesPosted && prepaid.Payments.Single().Amount == firstRent + 1000 &&
     prepaid.Charges.Count==5 && (await db.Leases.FindAsync(combinedLease))!.Deposit==8000,
     "Move-in rent, utilities and final-month advance were not allocated exactly once.");
 await Approve(8);
 Expect((await Row(8)).Stage==BookingStage.Applied,"Active tenant won another apartment.");
+Expect(RentalBooking.ProratedRent(31000, new DateOnly(2026,12,28)) == 4000 &&
+    RentalBooking.ProratedRent(29000, new DateOnly(2028,2,29)) == 1000 &&
+    RentalBooking.ProratedRent(10000, new DateOnly(2026,4,30)) == 333.33m, "Calendar-day proration is incorrect.");
+var previous = await db.Leases.SingleAsync(l => l.Id == combinedLease);
+previous.AgreedUntil = today;
+await db.SaveChangesAsync();
+var desk = As(new RentalDeskController(ops,null!,null!,db),"two","Tenant");
+await desk.ConfirmDeparture(previous.Id, today);
+Expect(await db.TenantHasHomeAsync("two",today) && !await db.TenantHasHomeAsync("two",today.AddDays(1)),
+    "Confirmed move-out did not separate the inclusive lease intervals.");
+await Approve(8);
+Expect((await Row(8)).Stage == BookingStage.AwaitingAdvance, "A tenant could not reserve the next home after departure.");
+var apps = As(new ApplicationsController(db),"two","Tenant");
+await apps.AskOwner(8,"Could we arrange a visit?");
+await apps.AskOwner(8,"Retry");
+Expect(await db.PropertyInquiries.CountAsync(i => i.PropertyId == listing.Id && i.TenantId == "two") == 1, "Duplicated booking inquiry.");
+Expect(await As(new ApplicationsController(db),"one","Tenant").AskOwner(8,"other tenant") is NotFoundResult, "Unrelated tenant contacted an owner through another booking.");
+Expect(await apps.Index() is ViewResult { Model: List<ApplicationHome> homes } && homes.Any(h => h.Id == otherHome.Id && h.ContactId == secondOwner.Id),
+    "Application workspace omitted the tenant's home.");
+Expect(await apps.Details(otherHome.Id,secondOwner.Id) is ViewResult { Model: List<ApplicationActivity> events } && events.Any(e => e.Id == 7 && e.Kind == ActivityKind.Booking),
+    "Application workspace lost the booking.");
+Expect(await As(new ApplicationsController(db),"one","Tenant").Details(otherHome.Id,secondOwner.Id) is NotFoundResult,
+    "Unrelated tenant saw another tenant's activity.");
 var feed = new NotificationFeed(db);
 var otherFeed = await feed.GetAsync(Booking("one","Tenant").User,1,100,default);
 Expect(!otherFeed.Items.Any(n => (n.Kind == "booking" || n.Kind == "collection") && n.Target == 2),

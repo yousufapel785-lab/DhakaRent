@@ -1,0 +1,46 @@
+@using DhakaRent.Web.UI.ViewModels
+@using DhakaRent.Entities.Models
+@using DhakaRent.Entities.Enums
+@model List<ApplicationActivity>
+@{ ViewData["Title"] = ViewBag.TitleOfHome; var owner = User.IsInRole("PropertyOwner"); }
+<h1>@ViewBag.TitleOfHome</h1>
+<p>@(owner ? "Tenant" : "Property owner") · @ViewBag.Contact</p>
+@{
+    var open = Model.FirstOrDefault(r => r.Kind == ActivityKind.Booking && r.State <= (int)BookingStage.AdvanceVerified);
+    var canAsk = !owner && open != null && !Model.Any(r => r.Kind == ActivityKind.Conversation && r.State == 1 ||
+        r.Kind == ActivityKind.Inquiry && r.State == (int)InquiryStatus.Pending);
+}
+@if (canAsk)
+{
+    <form asp-action="AskOwner" method="post" class="desk-form">
+        <input type="hidden" name="bookingId" value="@(open!.Id)" />
+        <label>Ask the owner a question or arrange a viewing<textarea name="message" maxlength="2000" required></textarea></label>
+        <button class="btn btn-primary">Send inquiry</button>
+    </form>
+}
+@foreach (var item in Model)
+{
+    <article class="card card-body mb-2">
+        <h2 class="h5">@item.Kind</h2>
+        <p>@item.Time.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p>
+        @if (!string.IsNullOrEmpty(item.Preview)) { <p class="text-break">@item.Preview</p> }
+        @if (item.VisitUtc is DateTime visit) { <p>Viewing · @visit.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
+        @if (item.MoveIn is DateOnly move && item.Amount is decimal amount)
+        { <p>Move-in @move.ToString("dd MMM yyyy") · @(item.State <= (int)BookingStage.Reviewed ? "Before utility quote" : "Booking amount") ৳@amount.ToString("N2")</p> }
+        @switch (item.Kind)
+        {
+            case ActivityKind.Booking:
+                <a asp-controller="Bookings" asp-action="Details" asp-route-id="@item.Id">@RentalBooking.DescribeStage((BookingStage)item.State) · Open booking #@item.Id</a>
+                break;
+            case ActivityKind.Conversation:
+                <a asp-controller="Messaging" asp-action="Details" asp-route-id="@item.Id">Open messages</a>
+                break;
+            case ActivityKind.Inquiry:
+                <a asp-controller="@(owner ? "OwnerInquiry" : "PropertyInquiry")" asp-action="Index" asp-fragment="@($"inquiry-{item.Id}")">@((InquiryStatus)item.State) · Open inquiry</a>
+                break;
+            case ActivityKind.Viewing:
+                <a asp-controller="@(owner ? "OwnerViewingRequest" : "ViewingRequest")" asp-action="Index" asp-fragment="@($"viewing-{item.Id}")">@((ViewingRequestStatus)item.State) · Open viewing appointment</a>
+                break;
+        }
+    </article>
+}

@@ -194,6 +194,10 @@
                                     <td>
                                         @if (!isArchived)
                                         {
+                                            @if (((Dictionary<int,int>)ViewBag.Listings).TryGetValue(unit.Id, out var listingId))
+                                            { <a asp-controller="PropertyOwner" asp-action="EditProperty" asp-route-id="@listingId">View listing</a> }
+                                            else if (unit.OccupancyStatus == DhakaRent.Entities.Enums.UnitOccupancyStatus.Vacant)
+                                            { <a asp-controller="PropertyOwner" asp-action="CreateProperty" asp-route-unitId="@unit.Id">List this unit</a> }
                                             <a asp-controller="RentalUnit"
                                                asp-action="Edit"
                                                asp-route-id="@unit.Id"

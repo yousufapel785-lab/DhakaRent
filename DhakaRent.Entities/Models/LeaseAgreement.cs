@@ -12,6 +12,7 @@ public class LeaseAgreement
     public bool AwaitingHandover { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
+    public DateOnly? ConfirmedMoveOut { get; set; }
     public DateOnly? AgreedUntil { get; set; }
     [ConcurrencyCheck] public int TermRevision { get; set; }
     [ConcurrencyCheck] public DateOnly? NextRentInvoiceMonth { get; set; }
