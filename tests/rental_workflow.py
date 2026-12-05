@@ -27,6 +27,20 @@ with sync_playwright() as pw:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), path
 
     page.route("https://tile.openstreetmap.org/**", lambda route: route.abort())
+    visit("/")
+    def help_question(question, expected_path):
+        page.get_by_role("button", name="Ask DhakaRent").click()
+        chat = page.locator("#help-chat")
+        chat.locator("#help-question").fill(question)
+        chat.locator("button[type=submit]").click()
+        answer = chat.locator(".help-answer").last
+        answer.locator("ol").wait_for()
+        assert answer.locator("a").get_attribute("href") == expected_path
+        assert answer.locator("li").count() >= 2
+        page.keyboard.press("Escape")
+        assert not chat.is_visible()
+
+    help_question("how can I register a new account?", "/Account/Register")
     guest = browser.new_context(base_url=base_url).request
     password = "Ui1!" + secrets.token_hex(12)
     for role in ["Tenant", "PropertyOwner"]:
@@ -44,9 +58,14 @@ with sync_playwright() as pw:
         page.locator("#AccountType").select_option(role)
         page.locator("main button[type=submit]").click()
         if role == "Tenant":
+            menu = page.locator("#site-menu")
+            for name in ["AI rent estimator", "My wishlist", "My conversations"]:
+                assert menu.get_by_role("link", name=name, exact=True).is_visible()
+            help_question("poconder basa save korbo wishlist", "/SavedProperty")
             page.locator("#site-menu").get_by_role("link", name="Dashboard", exact=True).click()
             assert page.get_by_role("heading", name="Tenant dashboard").is_visible()
         else:
+            help_question("How do I publish an apartment listing?", "/PropertyOwner/CreateProperty")
             page.get_by_role("link", name="Buildings and units", exact=True).click()
             visit("/Building/Create")
             for key, value in [
@@ -128,7 +147,7 @@ with sync_playwright() as pw:
     page.locator("main button[type=submit]").click()
     page.get_by_role("link", name="Review listings", exact=True).click()
     assert page.get_by_text("Garden apartment", exact=True).is_visible()
-    page.locator('a[href*="/Admin/ReviewProperty"]').first.click()
+    page.locator('main a[href*="/Admin/ReviewProperty"]').first.click()
     page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Approve Property").click()
     visit("/")
@@ -183,6 +202,9 @@ with sync_playwright() as pw:
     page.locator("#Password").fill(admin_password)
     page.locator("main button[type=submit]").click()
     visit("/Admin/Dashboard")
+    help_question("মালিকের পরিচয় যাচাই", "/AccountReview")
+    assert not page.locator("#notice-panel").is_visible()
+    page.get_by_role("button", name="Notifications", exact=True).click()
     page.get_by_role("link", name="All notifications").click()
     page.locator("main").get_by_role("link", name="Garden apartment · Pending").click()
     assert "/Admin/ReviewProperty/1" in page.url
@@ -215,8 +237,13 @@ with sync_playwright() as pw:
     assert "Awaiting owner response" in page.locator("main").inner_text()
     login(owner)
     visit("/PropertyOwner/Dashboard")
-    page.get_by_role("link", name="All notifications").click()
-    page.locator("main").get_by_role("button", name="Mark all as read").click()
+    assert not page.locator("#notice-panel").is_visible()
+    page.get_by_role("button", name="Notifications", exact=True).click()
+    panel = page.locator("#notice-panel")
+    panel.get_by_role("button", name="Mark all as read").click()
+    panel.locator('[data-unread="false"]').wait_for()
+    assert not page.locator(".notice-dot").is_visible()
+    panel.get_by_role("link", name="All notifications").click()
     assert page.locator("main strong").filter(has_text="New").count() == 0
     page.get_by_role("link", name="Booking #1 · Tenant applied", exact=False).click()
     assert page.url == booking_url
@@ -467,7 +494,7 @@ with sync_playwright() as pw:
     page.get_by_role("row").filter(has_text="1 / 1A").get_by_role("link", name="Rent history").click()
     form = page.locator("#statement-search")
     assert form.get_by_label("Search by").input_value() == "All"
-    assert not form.get_by_label("Billing month / start month").is_visible()
+    form.get_by_label("Billing month / start month").wait_for(state="hidden")
     assert not form.get_by_label("Tenant name or exact email").input_value()
     full = page.locator("#rent-report")
     assert full.locator("[data-statement-month]").count() == 2

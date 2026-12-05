@@ -1,0 +1,13 @@
+@model DhakaRent.Web.UI.Services.NoticePage
+@{ var unread = Model.Items.Any(n => !Model.ReadThrough.HasValue || n.At > Model.ReadThrough); }
+<div data-unread="@(unread ? "true" : "false")">
+    @if (unread)
+    {
+        <form asp-controller="Notifications" asp-action="MarkRead" method="post" data-read-notices>
+            <input type="hidden" name="through" value="@Model.Items[0].At.ToString("O")" />
+            <input type="hidden" name="preview" value="true" />
+            <button class="btn btn-link btn-sm p-0">Mark all as read</button>
+        </form>
+    }
+    <partial name="_NoticeList" model="Model" />
+</div>

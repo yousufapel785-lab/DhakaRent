@@ -17,7 +17,6 @@
     </div>
     <p><a class="btn btn-primary" asp-controller="Applications" asp-action="Index">Review rental applications (@ViewData["AwaitingResponse"] awaiting reply)</a>
         <a class="btn btn-outline-primary" asp-controller="Building" asp-action="Index">Manage buildings and units</a></p>
-    @await Component.InvokeAsync("DashboardNotifications")
     @if (TempData["SuccessMessage"] != null)
     {
         <div class="alert alert-success">

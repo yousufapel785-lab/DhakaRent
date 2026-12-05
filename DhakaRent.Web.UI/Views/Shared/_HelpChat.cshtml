@@ -1,0 +1,22 @@
+@inject IConfiguration ChatConfiguration
+@{
+    var role = User.IsInRole("Admin") ? "admin" : User.IsInRole("PropertyOwner") ? "owner" : User.IsInRole("Tenant") ? "tenant" : "guest";
+}
+<button type="button" class="help-launcher" data-open-help aria-haspopup="dialog" aria-controls="help-chat">
+    <img src="~/icons/messages-square.svg" alt="" /> Ask DhakaRent
+</button>
+<dialog id="help-chat" class="shell-dialog" aria-labelledby="help-title" data-role="@role" data-base="@Url.Content("~/")" data-guides="@Url.Content("~/help/guides.json")"
+        data-model-url="@(string.IsNullOrWhiteSpace(ChatConfiguration["HelpChat:Model"]) ? null : Url.Action("Answer", "HelpChat"))">
+    <div class="dialog-heading"><h2 id="help-title">DhakaRent assistant</h2>
+        <button type="button" class="btn-close" data-close-dialog aria-label="Close assistant"></button>
+    </div>
+    <div class="help-tools"><button type="button" data-topics>Topics</button>
+        <button type="button" data-language lang="bn">বাংলা</button></div>
+    <div class="help-log" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></div>
+    <form class="help-composer" method="post">
+        @Html.AntiForgeryToken()
+        <label for="help-question" class="visually-hidden">Your question</label>
+        <input id="help-question" placeholder="Ask how to use DhakaRent…" maxlength="500" autocomplete="off" required />
+        <button class="btn btn-primary" type="submit">Send</button>
+    </form>
+</dialog>
