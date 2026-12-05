@@ -6,7 +6,7 @@ namespace DhakaRent.Entities.Models;
 public enum BookingStage
 {
     Applied, Reviewed, AwaitingAdvance, AdvanceVerified, Disputed, Cancelled, Expired,
-    RefundDue, PayoutDue, Refunded, Completed
+    RefundDue, PayoutDue, Refunded, Completed, ArchivedDemo
 }
 
 public class RentalBooking
@@ -52,9 +52,10 @@ public class RentalBooking
         BookingStage.Applied => "Awaiting owner response", BookingStage.Reviewed => "Awaiting owner approval",
         BookingStage.AwaitingAdvance => "Reserved · awaiting advance", BookingStage.AdvanceVerified => "Advance verified · awaiting handover",
         BookingStage.Disputed => "Under review · handover paused", BookingStage.PayoutDue => "Owner payout due",
-        BookingStage.RefundDue => "Tenant refund due", _ => stage.ToString()
+        BookingStage.RefundDue => "Tenant refund due", BookingStage.ArchivedDemo => "Archived duplicate test record", _ => stage.ToString()
     };
 
+    public bool LateFeeAgreed { get; set; }
     public bool CombinedMoveIn { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Water { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal Gas { get; set; }

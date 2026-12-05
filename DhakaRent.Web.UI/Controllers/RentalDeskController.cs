@@ -111,6 +111,22 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
         });
 
     [HttpPost, Authorize(Roles = "Tenant")]
+    public Task<IActionResult> RequestDeparture(int leaseId, DateOnly date) => Change(async () =>
+    {
+        var lease = await db.OccupancyLeases.Include(l => l.Unit.Floor.Building)
+            .SingleOrDefaultAsync(l => l.Id == leaseId && l.TenantId == Actor && l.EndDate == null);
+        if (lease == null || lease.ConfirmedMoveOut != null || date < DhakaRent.Entities.Models.OwnerSubscription.Today ||
+            date < lease.StartDate || date == DateOnly.MaxValue)
+            throw new ArgumentException("Choose today or a future key-return date on your active lease.");
+        if (date == lease.RequestedMoveOut) return;
+        lease.RequestedMoveOut = date;
+        lease.TermRevision++;
+        db.Add(new DhakaRent.Entities.Models.RentalNotice { UserId = lease.Unit.Floor.Building.OwnerId,
+            EventKey = $"lease-{lease.Id}-request-{lease.TermRevision}", Message = $"Tenant requests key return on {date:dd MMM yyyy}. Review lease #{lease.Id}." });
+        await db.SaveChangesAsync();
+    });
+
+    [HttpPost, Authorize(Roles = "Tenant")]
     public Task<IActionResult> ConfirmDeparture(int leaseId, DateOnly date) => Change(async () =>
     {
         var lease = await db.Leases.SingleOrDefaultAsync(l => l.Id == leaseId && l.TenantId == Actor && l.EndDate == null);

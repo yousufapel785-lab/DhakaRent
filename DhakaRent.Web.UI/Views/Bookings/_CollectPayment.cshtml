@@ -1,5 +1,6 @@
 @model (int BookingId, int? InvoiceId, decimal Amount, string Label)
 <form asp-controller="Bookings" asp-action="Collect" asp-route-id="@Model.BookingId" method="post" class="desk-form">
+    <input type="hidden" name="expectedAmount" value="@Model.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
     @if (Model.InvoiceId.HasValue) { <input type="hidden" name="invoiceId" value="@Model.InvoiceId" /> }
     <label>Billing mobile<input type="tel" name="phone" autocomplete="tel" required /></label>
     <label>Billing address<input name="address" autocomplete="street-address" maxlength="50" required /></label>

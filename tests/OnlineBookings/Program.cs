@@ -192,7 +192,7 @@ Expect((await TenantDemos("one")).Count == 0, "One key confirmation activated th
 await Decide(4,"owner","PropertyOwner","keys");
 provider.Expected=1000;
 provider.Amount="1000.00";
-Expect((await Row(4)).Stage == BookingStage.Completed && (await Row(4)).Unit.OccupancyStatus == UnitOccupancyStatus.Vacant &&
+Expect((await Row(4)).Stage == BookingStage.Completed && (await Row(4)).Unit.OccupancyStatus == UnitOccupancyStatus.Occupied &&
     await db.Leases.CountAsync() == 1, "Sandbox affected the tenancy ledger.");
 await Decide(4,"owner","PropertyOwner","keys");
 var home = (await TenantDemos("one")).Single();
@@ -204,6 +204,16 @@ Expect((await TenantDemos("two")).Count == 0 &&
     "Sandbox history leaked to another account.");
 Expect(await Booking("other-owner","PropertyOwner").EndSandboxLease(4,today) is NotFoundResult,
     "Another owner ended the sandbox lease.");
+Expect(await db.TenantHasHomeAsync("one",today.AddMonths(1)), "Sandbox tenant could take a second home.");
+Expect(await Booking("two","Tenant").Apply(listing.Id,today,1,true) is NotFoundResult,
+    "Occupied sandbox inventory remained bookable.");
+try { await ops.StartAsync("owner", unit.Id, "two", today, 10000, 0, 10); throw new Exception("Manual lease replaced sandbox occupant."); }
+catch (ArgumentException) { }
+var demoId = home.LeaseId!.Value;
+var demoDesk = As(new RentalDeskController(ops,null!,null!,db),"one","Tenant");
+await demoDesk.RequestDeparture(demoId,today);
+Expect((await TenantDemos("one")).Single().RequestedMoveOut == today && await db.TenantHasHomeAsync("one",today),
+    "Tenant notice ended the lease before key return.");
 await Booking("owner","PropertyOwner").EndSandboxLease(4,today.AddDays(1));
 Expect((await TenantDemos("one")).Single().MoveOut == null, "Future sandbox move-out accepted.");
 await Booking("owner","PropertyOwner").EndSandboxLease(4,today);
@@ -343,6 +353,64 @@ Expect(!otherFeed.Items.Any(n => (n.Kind == "booking" || n.Kind == "collection")
     "Another tenant's booking leaked into notifications.");
 var adminFeed = await feed.GetAsync(Booking("admin","Admin").User,1,100,default);
 Expect(!adminFeed.Items.Any(n => n.Kind is "booking" or "collection" or "message"), "Private activity leaked into admin notifications.");
+// New monthly terms include a single late charge only on outstanding base rent.
+var period = new DateOnly(today.Year,today.Month,1).AddMonths(1);
+var nextDue = period.AddDays(9);
+// Fixture #7 already has a confirmed departure; extend only this isolated test fixture.
+await db.OccupancyLeases.Where(l => l.Id == combinedLease).ExecuteUpdateAsync(u => u
+    .SetProperty(l => l.ConfirmedMoveOut,(DateOnly?)null).SetProperty(l => l.NextRentInvoiceMonth,period));
+db.ChangeTracker.Clear();
+await RecurringRent.IssueAsync(db, period, default, leaseId: combinedLease);
+var nextBill = await db.Invoices.Include(i => i.Charges).Include(i => i.Payments)
+    .SingleAsync(i => i.LeaseAgreementId == combinedLease && i.Month == period);
+Expect(nextBill.DueDate == nextDue && nextBill.Balance == 9000, "Next month omitted the agreed utilities or billed the advance twice.");
+nextBill.Payments.Add(new ManualPayment { Amount = 3000, ConfirmedBy = "fixture", Reference = "partial" });
+await db.SaveChangesAsync();
+await RentLateFees.AssessAsync(db,nextDue,default,invoice:nextBill.Id);
+Expect(!nextBill.Charges.Any(c => c.Description == RentLateFees.Description),"Fee charged on the due date.");
+var pending = new TenancyPayment { RentalBookingId = 7, RentInvoiceId = nextBill.Id, Amount = 6000 };
+db.Add(pending);
+await db.SaveChangesAsync();
+await RentLateFees.AssessAsync(db,nextDue.AddDays(1),default,invoice:nextBill.Id);
+Expect(!nextBill.Charges.Any(c => c.Description == RentLateFees.Description),"Existing checkout changed amount.");
+pending.Status = TenancyPaymentStatus.Closed;
+await db.SaveChangesAsync();
+await RentLateFees.AssessAsync(db,nextDue.AddDays(1),default,invoice:nextBill.Id);
+await RentLateFees.AssessAsync(db,nextDue.AddDays(4),default,invoice:nextBill.Id);
+Expect(nextBill.Charges.Single(c => c.Description == RentLateFees.Description).Amount == 50 && nextBill.Balance == 6050,
+    "Repeated assessment or utilities increased the fee on 5,000 of remaining rent.");
+var largeBill = new RentInvoice { LeaseAgreementId = combinedLease, Month = period.AddMonths(1),
+    DueDate = nextDue.AddMonths(1), Charges = [new() { Description = "Rent", Amount = 60000 }] };
+db.Add(largeBill);
+await db.SaveChangesAsync();
+await RentLateFees.AssessAsync(db,largeBill.DueDate.AddDays(1),default,invoice:largeBill.Id);
+Expect(largeBill.Balance == 60300,"Late fee exceeded the per-invoice cap.");
+
+// Earlier versions kept completed test handovers for a single unit without assigning a lease.
+var oldUnit = new RentalUnit { UnitNumber = "legacy", FloorId = unit.FloorId };
+db.Add(oldUnit);
+var oldOccupants = new[] { "past-demo-1", "past-demo-2" };
+foreach (var user in oldOccupants) db.Users.Add(new ApplicationUser { Id = user, FullName = user });
+await db.SaveChangesAsync();
+var old = oldOccupants.Select(t => new RentalBooking { OwnerId = "owner", TenantId = t, UnitId = oldUnit.Id,
+    PropertyId = listing.Id, MoveIn = today.AddMonths(-2), MonthlyRent = 10000, Advance = 20000,
+    DirectTerms = true, CombinedMoveIn = true, Sandbox = true, PaidUtc = DateTime.UtcNow, Stage = BookingStage.Completed,
+    TenantConfirmed = true, OwnerConfirmed = true, LeaseConfirmedUtc = DateTime.UtcNow }).ToArray();
+db.AddRange(old);
+await db.SaveChangesAsync();
+Expect((await TenantDemos(oldOccupants[0])).Single().NeedsReview, "Ambiguous historical occupancy presented as active.");
+Expect(await Booking(secondOwner.Id,"PropertyOwner").ReviewOccupancy(old[0].Id,"keep") is NotFoundResult,
+    "Wrong owner resolved a disputed unit.");
+await Booking("owner","PropertyOwner").ReviewOccupancy(old[1].Id,"keep");
+Expect((await TenantDemos(oldOccupants[0])).Single().Archived && (await TenantDemos(oldOccupants[1])).Single().LeaseId.HasValue &&
+    await db.OccupancyLeases.CountAsync(l => l.UnitId == oldUnit.Id && l.EndDate == null) == 1,
+    "Reconciliation did not preserve both receipts and select exactly one occupant.");
+var resolved = await Row(old[1].Id);
+await RecurringRent.IssueAsync(db,today,default,leaseId:resolved.LeaseId);
+await RentLateFees.AssessAsync(db,today.AddMonths(1),default,oldOccupants[1]);
+Expect(!await db.OccupancyInvoices.AnyAsync(i => i.LeaseAgreementId == resolved.LeaseId &&
+    i.Charges.Any(c => c.Description == RentLateFees.Description)), "Legacy lease was penalized without agreement.");
+Expect(!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == resolved.LeaseId),"Test invoices leaked into real income.");
 Console.WriteLine("Booking applications, ownership, protected inventory, verified and late payments, handover, settlement, moderation and audit passed.");
 
 sealed class FakeGateway : HttpMessageHandler

@@ -24,6 +24,7 @@
         <p><a asp-controller="AccountReview" asp-action="Details" asp-route-id="@b.TenantId">Tenant history</a> · <a asp-controller="AccountReview" asp-action="Details" asp-route-id="@b.OwnerId">Owner history</a></p>
     }
     <p>Move-in @b.MoveIn.ToString("dd MMM yyyy") · @b.Occupants resident(s) · Monthly rent ৳@b.MonthlyRent.ToString("N2")</p>
+    @if (b.LateFeeAgreed) { <p>@DhakaRent.DataAccess.Repositories.RentLateFees.Terms</p> }
     @if (b.CombinedMoveIn)
     {
         <h3 class="h5">Move-in payment</h3>

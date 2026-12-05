@@ -3,8 +3,8 @@
     var owner = User.IsInRole("PropertyOwner");
 }
 <article class="card card-body mb-3" id="sandbox-lease-@Model.BookingId">
-    <h3 class="h5">@Model.Building · Unit @Model.Unit</h3>
-    <p><strong>Sandbox lease #@Model.BookingId</strong> · @(Model.MoveOut.HasValue ? "Ended" : "Active") · Both parties confirmed the keys</p>
+    <h3 class="h5" id="@(Model.LeaseId.HasValue ? $"lease-{Model.LeaseId}" : null)">@Model.Building · Unit @Model.Unit</h3>
+    <p><strong>Sandbox lease #@Model.BookingId</strong> · @(Model.Archived ? "Archived duplicate" : Model.NeedsReview ? "Owner must verify occupancy" : Model.MoveOut.HasValue ? "Ended" : "Active") · Both parties confirmed the keys</p>
     <p>@Model.Address · Floor @Model.Floor<br />
         @(owner ? $"Tenant · {Model.Tenant}" : $"Property owner · {Model.Owner}")<br />
         Move-in @Model.MoveIn.ToString("dd MMM yyyy")
@@ -13,11 +13,34 @@
     </p>
     <p><a asp-controller="Bookings" asp-action="Details" asp-route-id="@Model.BookingId">Lease terms and payment breakdown</a>
         · <a asp-controller="Bookings" asp-action="Receipt" asp-route-id="@Model.BookingId" asp-route-printable="true">View / print test receipt</a></p>
-    @if (owner && Model.MoveOut == null)
+    @if (Model.NeedsReview && owner)
+    {
+        <p>Record the actual move-out date first for any earlier tenant who lived here. Confirming this occupant archives the other unreconciled sandbox handovers for this unit. All receipts are kept.</p>
+        <form asp-controller="Bookings" asp-action="ReviewOccupancy" asp-route-id="@Model.BookingId" method="post">
+            <button name="decision" value="keep" class="btn btn-primary">Confirm @Model.Tenant as current occupant</button>
+            <button name="decision" value="archive" class="btn btn-outline-secondary">Archive this incorrect test record</button>
+        </form>
+    }
+    @if (Model.LeaseId.HasValue && Model.MoveOut == null && !Model.Archived)
+    {
+        @if (owner && Model.LastMonthPrepaid && Model.CreditMonth == null)
+        {
+            <details><summary>Use advance for this month's rent</summary>
+                <p>When this is the tenant's final month, apply the prepaid rent before checkout. Utilities remain payable.</p>
+                <form asp-controller="RentalDesk" asp-action="ApplyFinalRent" asp-route-leaseId="@Model.LeaseId" method="post">
+                    <button class="btn btn-outline-primary">Apply final rent advance</button>
+                </form>
+            </details>
+        }
+        @if (Model.CreditMonth.HasValue) { <p>Advance applied for @Model.CreditMonth.Value.ToString("MMMM yyyy").</p> }
+        <partial name="_MoveOutRequest" model="@((Model.LeaseId.Value, Model.RequestedMoveOut))" />
+    }
+    @if (owner && Model.MoveOut == null && !Model.Archived)
     {
         <details><summary>Record sandbox move-out</summary>
+            <p>Record the date the tenant returned the keys to release this unit.</p>
             <form asp-controller="Bookings" asp-action="EndSandboxLease" asp-route-id="@Model.BookingId" method="post" class="desk-form">
-                <label>Actual move-out date<input type="date" name="end" min="@Model.MoveIn.ToString("yyyy-MM-dd")" max="@DhakaRent.Entities.Models.OwnerSubscription.Today.ToString("yyyy-MM-dd")" required /></label>
+                <label>Actual move-out date<input type="date" name="end" value="@(Model.RequestedMoveOut?.ToString("yyyy-MM-dd"))" min="@Model.MoveIn.ToString("yyyy-MM-dd")" max="@DhakaRent.Entities.Models.OwnerSubscription.Today.ToString("yyyy-MM-dd")" required /></label>
                 <button class="btn btn-outline-primary">Save move-out</button>
             </form>
         </details>

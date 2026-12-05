@@ -118,6 +118,7 @@
                     <summary class="btn btn-primary">Apply to book this home</summary>
                     <p>Apply for free. If the owner approves, you have 24 hours to pay one month's advance, rent for the remaining days of your move-in month (including arrival day) and the quoted utilities in a single checkout.</p>
                     <p>The advance covers your final month's rent. From the next calendar month, rent and utilities are due by the 10th. Your next home can start after a confirmed move-out. The owner quotes utilities separately before payment.</p>
+                    <p>@DhakaRent.DataAccess.Repositories.RentLateFees.Terms</p>
                     <form asp-controller="Bookings" asp-action="Apply" method="post" class="desk-form">
                         <input type="hidden" name="propertyId" value="@propertyId"/>
                         <label>Requested move-in<input type="date" name="moveIn" data-quote-rent="@Model.MonthlyRent.ToString(System.Globalization.CultureInfo.InvariantCulture)" min="@first.ToString("yyyy-MM-dd")" value="@first.ToString("yyyy-MM-dd")" required/></label>

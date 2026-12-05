@@ -1,0 +1,16 @@
+@model (int LeaseId, DateOnly? Requested)
+@if (Model.Requested is DateOnly date)
+{
+    <p>Tenant requested move-out on <strong>@date.ToString("dd MMM yyyy")</strong>. The owner records the actual date after receiving the keys.</p>
+}
+@if (!User.IsInRole("PropertyOwner"))
+{
+    <details><summary>Request move-out</summary>
+        <form asp-controller="RentalDesk" asp-action="RequestDeparture" method="post" class="desk-form">
+            <input type="hidden" name="leaseId" value="@Model.LeaseId" />
+            <label>Proposed key-return date<input type="date" name="date" min="@DhakaRent.Entities.Models.OwnerSubscription.Today.ToString("yyyy-MM-dd")" required /></label>
+            <p>Your lease stays active until the owner records the key return. Your owner will settle the advance and any outstanding bills.</p>
+            <button class="btn btn-outline-primary">Send date to property owner</button>
+        </form>
+    </details>
+}
