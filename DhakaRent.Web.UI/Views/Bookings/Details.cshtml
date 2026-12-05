@@ -44,7 +44,7 @@
     {
     <p><strong>@(b.DirectTerms ? "Booking confirmation (credited to first rent)" : "Refundable security deposit") · ৳@b.Advance.ToString("N2")</strong><br />Payment reference · @b.Reference</p>
     }
-    @if (b.Sandbox == true) { <p>Sandbox simulation. No money changes hands and no live lease is created.</p> }
+    @if (b.Sandbox == true) { <p>Sandbox payment. After both parties confirm the keys, the test lease appears in My home and Tenants and leases.</p> }
     @if (b.Stage == BookingStage.AwaitingAdvance)
     { <p>Exclusive payment deadline · @b.ExpiresUtc?.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
     @if (b.PaidUtc.HasValue) { <p>@(b.CombinedMoveIn ? "Move-in payment recorded" : "Advance verified") @b.PaidUtc.Value.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
@@ -140,6 +140,16 @@
 }
 @if (b.LeaseConfirmedUtc.HasValue)
 { <p>Lease confirmed @b.LeaseConfirmedUtc.Value.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka).</p> }
+@if (!admin && b.OwnerConfirmed && b.TenantConfirmed && b.Stage is (BookingStage.Completed or BookingStage.PayoutDue))
+{
+    var fragment = b.Sandbox == true ? $"sandbox-lease-{b.Id}" : $"lease-{b.LeaseId}";
+    <section class="card card-body mb-3">
+        <h2 class="h5">Key handover complete</h2>
+        @if (b.SandboxMoveOut is DateOnly end) { <p>Sandbox move-out · @end.ToString("dd MMM yyyy")</p> }
+        <p><a asp-controller="RentalDesk" asp-action="Index" asp-fragment="@fragment">Open @(b.Sandbox == true ? "sandbox lease" : "lease")</a>
+            @if (tenant) { <span> · <a asp-controller="Tenant" asp-action="RentalHistory">My home and rental history</a></span> }</p>
+    </section>
+}
 @if (b.Stage == BookingStage.AdvanceVerified)
 {
     <p>Keys delivered · @(b.OwnerConfirmed ? "Confirmed" : "Waiting for owner")<br />Keys received · @(b.TenantConfirmed ? "Confirmed" : "Waiting for tenant")</p>

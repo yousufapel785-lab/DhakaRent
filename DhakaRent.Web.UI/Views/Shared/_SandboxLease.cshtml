@@ -1,0 +1,25 @@
+@model DhakaRent.Web.UI.Services.SandboxLease
+@{
+    var owner = User.IsInRole("PropertyOwner");
+}
+<article class="card card-body mb-3" id="sandbox-lease-@Model.BookingId">
+    <h3 class="h5">@Model.Building · Unit @Model.Unit</h3>
+    <p><strong>Sandbox lease #@Model.BookingId</strong> · @(Model.MoveOut.HasValue ? "Ended" : "Active") · Both parties confirmed the keys</p>
+    <p>@Model.Address · Floor @Model.Floor<br />
+        @(owner ? $"Tenant · {Model.Tenant}" : $"Property owner · {Model.Owner}")<br />
+        Move-in @Model.MoveIn.ToString("dd MMM yyyy")
+        @if (Model.MoveOut is DateOnly end) { <span> · Move-out @end.ToString("dd MMM yyyy")</span> }
+        <br />Monthly rent ৳@Model.MonthlyRent.ToString("N2")
+    </p>
+    <p><a asp-controller="Bookings" asp-action="Details" asp-route-id="@Model.BookingId">Lease terms and payment breakdown</a>
+        · <a asp-controller="Bookings" asp-action="Receipt" asp-route-id="@Model.BookingId" asp-route-printable="true">View / print test receipt</a></p>
+    @if (owner && Model.MoveOut == null)
+    {
+        <details><summary>Record sandbox move-out</summary>
+            <form asp-controller="Bookings" asp-action="EndSandboxLease" asp-route-id="@Model.BookingId" method="post" class="desk-form">
+                <label>Actual move-out date<input type="date" name="end" min="@Model.MoveIn.ToString("yyyy-MM-dd")" max="@DhakaRent.Entities.Models.OwnerSubscription.Today.ToString("yyyy-MM-dd")" required /></label>
+                <button class="btn btn-outline-primary">Save move-out</button>
+            </form>
+        </details>
+    }
+</article>

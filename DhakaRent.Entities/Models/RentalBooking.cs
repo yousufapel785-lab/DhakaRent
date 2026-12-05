@@ -40,6 +40,7 @@ public class RentalBooking
     public bool TenantConfirmed { get; set; }
     public bool OwnerConfirmed { get; set; }
     public DateTime? LeaseConfirmedUtc { get; set; }
+    public DateOnly? SandboxMoveOut { get; set; }
     public int? LeaseId { get; set; }
     [MaxLength(100)] public string? SettlementReference { get; set; }
     public List<BookingEvent> Events { get; set; } = [];
