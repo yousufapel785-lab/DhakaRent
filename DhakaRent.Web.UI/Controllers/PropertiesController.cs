@@ -7,6 +7,8 @@ using DhakaRent.Web.UI.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace DhakaRent.Web.UI.Controllers
 {
     [AllowAnonymous]
@@ -101,7 +103,7 @@ namespace DhakaRent.Web.UI.Controllers
 
                 if (!string.IsNullOrWhiteSpace(tenantId))
                 {
-                    ViewData["TenantHasHome"] = await _db.TenantHasHomeAsync(tenantId);
+                    ViewData["TenantHasHome"] = await _db.TenantHasHomeAsync(tenantId, DateOnly.MaxValue);
                     var savedProperties = await _savedPropertyFacade
                         .GetMineCardsAsync(tenantId);
 
@@ -183,7 +185,9 @@ namespace DhakaRent.Web.UI.Controllers
 
                 if (!string.IsNullOrWhiteSpace(tenantId))
                 {
-                    ViewData["TenantHasHome"] = await _db.TenantHasHomeAsync(tenantId);
+                    ViewData["PreviousMoveOut"] = await _db.Leases.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.EndDate == null)
+                        .MaxAsync(l => l.ConfirmedMoveOut);
+                    ViewData["TenantHasHome"] = await _db.TenantHasHomeAsync(tenantId, DateOnly.MaxValue);
                     // Retrieve only this Tenant's
                     // saved property cards.
                     var savedProperties = await _savedPropertyFacade
@@ -196,6 +200,7 @@ namespace DhakaRent.Web.UI.Controllers
                 }
             }
 
+            ViewData["VerifiedOwner"] = await _db.Users.AnyAsync(u => u.Id == property.OwnerId && u.OwnerVerifiedUtc != null);
             // Step F: Prepare property details ViewModel.
             var model = new PublicPropertyDetailsViewModel
             {

@@ -3,6 +3,16 @@
 <h1>@a.Name</h1>
 <p>@a.Email · @a.Role · @(a.Blocked ? "Suspended" : "Active")</p>
 <p>@a.Leases leases · @a.ListingReports listing reports · <a asp-controller="Bookings" asp-route-account="@a.Id" asp-action="Index">View booking history (@a.Bookings)</a></p>
+@if (a.Role == "PropertyOwner" && !a.Blocked)
+{
+    <section class="card card-body mb-3"><h2 class="h5">Owner identity review</h2>
+        <p>@(ViewBag.Verified == null ? "Identity review pending" : "Identity reviewed")</p>
+        <form asp-action="OwnerReview" method="post" class="desk-form">
+            <input type="hidden" name="id" value="@a.Id" /><input type="hidden" name="verified" value="@(ViewBag.Verified == null ? "true" : "false")" />
+            <label>Review note (omit personal ID numbers)<input name="reason" maxlength="45" required /></label>
+            <button class="btn btn-outline-primary">@(ViewBag.Verified == null ? "Confirm identity reviewed" : "Withdraw verification")</button>
+        </form></section>
+}
 <form asp-action="Moderate" method="post" class="desk-form">
     <input type="hidden" name="id" value="@a.Id"/><input type="hidden" name="suspend" value="@(!a.Blocked ? "true" : "false")"/>
     <label>Reason for account decision<input name="reason" required maxlength="400" /></label>

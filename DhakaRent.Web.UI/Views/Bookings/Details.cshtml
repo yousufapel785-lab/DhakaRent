@@ -13,6 +13,7 @@
     ViewData["Title"] = $"Booking #{b.Id}";
 }
 <h1>Booking #@b.Id · @b.ListingTitle</h1>
+@if (!admin) { <p><a asp-controller="Applications" asp-action="Details" asp-route-id="@b.PropertyId" asp-route-contact="@(owner ? b.TenantId : b.OwnerId)">All activity for this home</a></p> }
 @if (TempData["BookingMessage"] is string message) { <p class="alert alert-info" role="status">@message</p> }
 <section class="card card-body mb-3">
     <h2 class="h4">@b.StatusLabel</h2>
@@ -26,7 +27,11 @@
     @if (b.CombinedMoveIn)
     {
         <h3 class="h5">Move-in payment</h3>
-        <p>Final month's advance ৳@b.MonthlyRent.ToString("N2") · @b.MoveIn.ToString("MMMM yyyy") rent ৳@b.MonthlyRent.ToString("N2")</p>
+        <p>Final month's advance ৳@b.MonthlyRent.ToString("N2") · @b.MoveIn.ToString("MMMM yyyy") rent ৳@b.FirstRent.ToString("N2")</p>
+        @if (b.QuotedFirstRent.HasValue)
+        {
+            <p>Rent covers @b.MoveIn.ToString("dd MMM") through the end of that month. Next monthly bill due @b.MoveIn.AddDays(1 - b.MoveIn.Day).AddMonths(1).AddDays(9).ToString("dd MMM yyyy").</p>
+        }
         @if (b.Stage is BookingStage.Applied or BookingStage.Reviewed)
         { <p>The owner will confirm utilities and the total before checkout.</p> }
         else
@@ -53,7 +58,7 @@
     }
     @if (b.SettlementReference != null) { <p>Settlement receipt · @b.SettlementReference</p> }
 </section>
-@if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && active && (bool)ViewBag.CheckoutEnabled)
+@if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && active && (bool)ViewBag.CheckoutEnabled && (!b.QuotedFirstRent.HasValue || (bool)ViewBag.Sandbox || (bool)ViewBag.OwnerVerified))
 {
     <form asp-action="Decide" asp-route-id="@b.Id" method="post" class="desk-form">
         @if (b.CombinedMoveIn)
@@ -66,11 +71,24 @@
         }
         <button name="command" value="approve" class="btn btn-primary">Confirm availability and request payment</button></form>
 }
+@if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && b.QuotedFirstRent.HasValue && !(bool)ViewBag.Sandbox && !(bool)ViewBag.OwnerVerified)
+{ <p>Owner identity review is pending. An administrator can complete it under Reports and accounts before you request live payment.</p> }
 @if (owner && b.Stage is (BookingStage.Applied or BookingStage.Reviewed) && !(bool)ViewBag.CheckoutEnabled)
 { <p>Merchant checkout must be enabled before reserving the unit. <a asp-controller="RentalMerchant" asp-action="Index">Rental payment account</a></p> }
+@if (tenant && b.Stage is (BookingStage.Applied or BookingStage.Reviewed or BookingStage.AwaitingAdvance))
+{
+    <section class="card card-body mb-3">
+        <h2 class="h5">Before you pay</h2>
+        <p>Listing reviewed at application · Owner identity @((bool)ViewBag.OwnerVerified ? "reviewed by DhakaRent" : "review pending"). Arrange a viewing with the owner before paying.</p>
+        <p>You can close an unpaid request for free. Live payments go to the owner's merchant account. If handover fails after payment, open a dispute here. An approved pre-handover refund covers the full booking payment. The owner returns it and records the refund reference.</p>
+        <a asp-controller="Applications" asp-action="Details" asp-route-id="@b.PropertyId" asp-route-contact="@b.OwnerId">Messages and viewing activity</a>
+    </section>
+}
 @if (tenant && b.Stage == BookingStage.AwaitingAdvance && active && b.ExpiresUtc > DateTime.UtcNow)
 {
-    @if (ViewBag.CheckoutEnabled && (b.Sandbox == null || b.Sandbox == (bool)ViewBag.Sandbox))
+    @if (b.QuotedFirstRent.HasValue && b.Sandbox == null && !(bool)ViewBag.Sandbox && !(bool)ViewBag.OwnerVerified)
+    { <p>Payment opens after the owner identity review.</p> }
+    else if (ViewBag.CheckoutEnabled && (b.Sandbox == null || b.Sandbox == (bool)ViewBag.Sandbox))
     {
         <form asp-action="Pay" asp-route-id="@b.Id" method="post" class="desk-form">
             @if (b.Sandbox == null)
@@ -79,7 +97,7 @@
                 <label>Billing address<input name="address" maxlength="50" required autocomplete="street-address" /></label>
                 <label>City<input name="city" required maxlength="50" autocomplete="address-level2" /></label>
             }
-            <button class="btn btn-primary">@(b.Sandbox.HasValue ? "Resume existing checkout" : "Pay ৳" + b.Advance.ToString("N0") + " with SSLCOMMERZ") @((bool)ViewBag.Sandbox ? "(sandbox)" : "")</button>
+            <button class="btn btn-primary">@(b.Sandbox.HasValue ? "Resume existing checkout" : "Pay ৳" + b.Advance.ToString("N2") + " with SSLCOMMERZ") @((bool)ViewBag.Sandbox ? "(sandbox)" : "")</button>
         </form>
     }
     else { <p>Merchant checkout is unavailable. Do not send the owner money outside this booking.</p> }

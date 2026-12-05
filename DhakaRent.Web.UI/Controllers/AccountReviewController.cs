@@ -24,10 +24,13 @@ public class AccountReviewController(ApplicationDbContext db) : Controller
             Leases = db.Leases.Count(l => l.TenantId == u.Id || l.Unit.Floor.Building.OwnerId == u.Id),
             ListingReports = db.PropertyReports.Count(p => db.Properties.Any(l => l.Id == p.PropertyId && l.OwnerId == u.Id)) };
 
-    public async Task<IActionResult> Index(string? search, int page = 1)
+    public async Task<IActionResult> Index(string? search, int page = 1, bool unverifiedOwners = false)
     {
         if (page is < 1 or > 1000000 || search?.Length > 256) return BadRequest();
         var query = Accounts;
+        if (unverifiedOwners)
+            query = query.Where(a => a.Role == "PropertyOwner" && !a.Blocked && db.Users.Any(u => u.Id == a.Id && u.OwnerVerifiedUtc == null));
+        ViewBag.Unverified = unverifiedOwners;
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(a => a.Name.Contains(search) || (a.Email != null && a.Email.Contains(search)));
         ViewBag.Search = search;
         ViewBag.Page = page;
@@ -46,7 +49,27 @@ public class AccountReviewController(ApplicationDbContext db) : Controller
                 l.StartDate, l.EndDate)).ToListAsync();
         var reports = await db.PropertyReports.AsNoTracking().Where(r => r.ReporterId == id ||
             db.Properties.Any(p => p.Id == r.PropertyId && p.OwnerId == id)).OrderByDescending(r => r.Id).ToListAsync();
+        ViewBag.Verified = await db.Users.Where(u => u.Id == id).Select(u => u.OwnerVerifiedUtc).SingleAsync();
         return View(new AccountReviewDetails(account, history, leases, reports));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> OwnerReview(string id, bool verified, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 45) return BadRequest("Enter a review note up to 45 characters.");
+        if (!await Accounts.AnyAsync(a => a.Id == id && a.Role == "PropertyOwner" && !a.Blocked)) return NotFound();
+        var owner = await db.Users.SingleAsync(u => u.Id == id);
+        if (owner.OwnerVerifiedUtc.HasValue != verified)
+        {
+            owner.OwnerVerifiedUtc = verified ? DateTime.UtcNow : null;
+            owner.ConcurrencyStamp = Guid.NewGuid().ToString();
+            db.Add(new RentalNotice { UserId = id, EventKey = $"owner-review-{owner.ConcurrencyStamp}",
+                Message = verified ? "Owner identity review complete. You can request a live rental payment when your merchant account is ready." : "Owner identity verification was withdrawn." });
+            db.AuditEvents.Add(new() { ActorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+                Action = (verified ? "Owner identity reviewed: " : "Owner review withdrawn: ") + reason.Trim(), Resource = $"Owner/{id}" });
+            await db.SaveChangesAsync();
+        }
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     [HttpPost]
@@ -64,6 +87,7 @@ public class AccountReviewController(ApplicationDbContext db) : Controller
             const string moderationHold = "Suspended for account review.";
             if (suspend)
             {
+                user.OwnerVerifiedUtc = null;
                 var listings = await db.Properties.Where(p => p.OwnerId == id && (p.ListingStatus == ListingStatus.Approved || p.ListingStatus == ListingStatus.Pending)).ToListAsync();
                 foreach (var p in listings) { p.ListingStatus = ListingStatus.Suspended; p.RejectionReason = moderationHold; p.UpdatedAt = DateTime.UtcNow; }
                 var bookings = await db.Set<RentalBooking>().Include(b => b.Unit).Where(b => (b.TenantId == id || b.OwnerId == id) &&

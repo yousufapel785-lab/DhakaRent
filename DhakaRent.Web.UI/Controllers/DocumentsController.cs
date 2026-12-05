@@ -21,14 +21,21 @@ public class DocumentsController(ApplicationDbContext db, IDataProtectionProvide
     private string? Policy => config["PrivateDocuments:PolicyVersion"];
     private bool UploadEnabled => Retention is >= 1 and <= 3650 && !string.IsNullOrWhiteSpace(Policy) && Policy.Length <= 100;
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int? leaseId = null)
     {
+        var docs = Accessible.AsNoTracking();
+        if (leaseId.HasValue)
+        {
+            if (!await db.Leases.AnyAsync(l => l.Id == leaseId && (l.TenantId == Actor || l.Unit.Floor.Building.OwnerId == Actor))) return NotFound();
+            docs = docs.Where(d => d.LeaseAgreementId == leaseId);
+            ViewBag.SelectedLease = leaseId;
+        }
         ViewData["UploadsEnabled"] = UploadEnabled;
         ViewData["Retention"] = Retention;
         ViewData["Policy"] = Policy;
         if (User.IsInRole("PropertyOwner"))
             ViewData["LeaseIds"] = await db.Leases.Where(l => l.Unit.Floor.Building.OwnerId == Actor).Select(l => l.Id).ToListAsync();
-        return View(await Accessible.AsNoTracking().OrderByDescending(d => d.SubmittedUtc).ToListAsync());
+        return View(await docs.OrderByDescending(d => d.SubmittedUtc).ToListAsync());
     }
 
     [HttpPost, RequestSizeLimit(6_000_000)]

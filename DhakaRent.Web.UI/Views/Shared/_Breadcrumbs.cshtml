@@ -8,6 +8,8 @@
         => parents.Add((label, Url.Action(page, destination, values)));
 
     if (!home) { Parent("Home", "Home"); }
+    if (controller == "Applications" && action == "Details")
+        Parent("Rental applications", "Applications");
     if (controller == "Notifications")
         Parent("Dashboard", User.IsInRole("Admin") ? "Admin" : User.IsInRole("PropertyOwner") ? "PropertyOwner" : "Tenant", "Dashboard");
     if (controller == "Properties" && action == "Details")
@@ -21,7 +23,7 @@
             Parent("Rental units", "RentalUnit", values: new { floorId });
     }
     if (controller == "PropertyOwner" && action != "Dashboard")
-        Parent("My listings", "PropertyOwner", "Dashboard");
+        Parent("Owner dashboard", "PropertyOwner", "Dashboard");
     if (controller == "Admin" && action != "Dashboard")
     {
         Parent("Admin dashboard", "Admin", "Dashboard");
@@ -38,13 +40,13 @@
     else if (controller is "SavedProperty" or "PropertyInquiry" or "ViewingRequest" or "OwnerInquiry" or "OwnerViewingRequest" or "Messaging")
     {
         if (User.IsInRole("Tenant")) { Parent("My dashboard", "Tenant", "Dashboard"); }
-        else if (User.IsInRole("PropertyOwner")) { Parent("My listings", "PropertyOwner", "Dashboard"); }
+        else if (User.IsInRole("PropertyOwner")) { Parent("Owner dashboard", "PropertyOwner", "Dashboard"); }
         if (controller == "Messaging" && action == "Details") { Parent("My conversations", "Messaging"); }
     }
     if (controller is "RentalMerchant" or "Bookings" or "AccountReview" or "RentStatements" or "Portfolio" or "RentalDesk" or "Documents" or "BuildingAccounts" or "Subscriptions" or "AssignedRepairs" or "ListingReports" or "CommunicationOverview")
     {
         if (User.IsInRole("Admin")) { Parent("Admin dashboard", "Admin", "Dashboard"); }
-        else if (User.IsInRole("PropertyOwner")) { Parent("My listings", "PropertyOwner", "Dashboard"); }
+        else if (User.IsInRole("PropertyOwner")) { Parent("Owner dashboard", "PropertyOwner", "Dashboard"); }
         else if (User.IsInRole("Tenant")) { Parent("My dashboard", "Tenant", "Dashboard"); }
     }
     if (controller is ("Bookings" or "AccountReview") && action == "Details")

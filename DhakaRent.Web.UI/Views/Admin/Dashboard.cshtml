@@ -19,7 +19,9 @@
     </div>
     @await Component.InvokeAsync("DashboardNotifications")
 
-    <a asp-controller="Subscriptions" asp-action="Index" class="btn btn-outline-primary mb-3">Review subscription payments</a>
+    <a asp-controller="Subscriptions" asp-action="Index" class="btn btn-outline-primary mb-3">Platform income</a>
+    <a asp-controller="ListingReports" asp-action="Index" class="btn btn-outline-primary mb-3">Review listing complaints</a>
+    <a asp-controller="Bookings" asp-action="Index" class="btn btn-outline-primary mb-3">Resolve booking issues</a>
 
     <!-- Statistics Cards -->
     <div class="row g-3 mb-4 dashboard-stats">

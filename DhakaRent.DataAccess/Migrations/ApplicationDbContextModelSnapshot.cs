@@ -66,6 +66,9 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Property<DateTime?>("NotificationsReadThroughUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("OwnerVerifiedUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("nvarchar(max)");
 
@@ -492,6 +495,9 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<bool>("AwaitingHandover")
                         .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("ConfirmedMoveOut")
+                        .HasColumnType("date");
 
                     b.Property<decimal>("Deposit")
                         .HasColumnType("decimal(18,2)");
@@ -1220,6 +1226,9 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<int>("PropertyId")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("QuotedFirstRent")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Reference")
                         .IsRequired()

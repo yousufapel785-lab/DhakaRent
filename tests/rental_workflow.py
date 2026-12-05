@@ -44,10 +44,10 @@ with sync_playwright() as pw:
         page.locator("#AccountType").select_option(role)
         page.locator("main button[type=submit]").click()
         if role == "Tenant":
-            page.get_by_role("link", name="My dashboard").click()
+            page.locator("#site-menu").get_by_role("link", name="Dashboard", exact=True).click()
             assert page.get_by_role("heading", name="Tenant dashboard").is_visible()
         else:
-            page.get_by_role("link", name="My buildings").click()
+            page.get_by_role("link", name="Buildings and units", exact=True).click()
             visit("/Building/Create")
             for key, value in [
                 ("Name", "Garden Court"),
@@ -86,7 +86,8 @@ with sync_playwright() as pw:
                 page.locator("#" + key).fill(value)
             page.locator("main button[type=submit]").click()
             assert page.get_by_text("1A", exact=True).is_visible()
-            visit("/PropertyOwner/CreateProperty")
+            page.get_by_role("link", name="List this unit").click()
+            assert page.locator("#UnitId").input_value() == "1"
             for key, value in [
                 ("Title", "Garden apartment"),
                 ("Area", "Mirpur"),
@@ -125,7 +126,7 @@ with sync_playwright() as pw:
     page.locator("#Email").fill(admin_email)
     page.locator("#Password").fill(admin_password)
     page.locator("main button[type=submit]").click()
-    page.get_by_role("link", name="Review queue", exact=True).click()
+    page.get_by_role("link", name="Review listings", exact=True).click()
     assert page.get_by_text("Garden apartment", exact=True).is_visible()
     page.locator('a[href*="/Admin/ReviewProperty"]').first.click()
     page.once("dialog", lambda dialog: dialog.accept())
@@ -205,6 +206,12 @@ with sync_playwright() as pw:
     application.locator('[name=accepted]').check()
     application.locator("button").click()
     booking_url = page.url
+    page.get_by_role("link", name="All activity for this home").click()
+    assert "Test PropertyOwner" in page.locator("main").inner_text()
+    page.get_by_label("Ask the owner").fill("Private question about water charges")
+    page.get_by_role("button", name="Send inquiry").click()
+    assert page.get_by_role("link", name="Pending · Open inquiry").is_visible()
+    visit(booking_url)
     assert "Awaiting owner response" in page.locator("main").inner_text()
     login(owner)
     visit("/PropertyOwner/Dashboard")
@@ -245,7 +252,8 @@ with sync_playwright() as pw:
     estimate_url = page.url
     page.reload()
     assert page.locator("[data-estimate-bdt]").is_visible()
-    page.get_by_role("link", name="AI rent estimate", exact=True).first.click()
+    visit("/Properties")
+    page.get_by_role("link", name="AI rent estimate", exact=True).click()
     page.locator("#Input_Neighborhood").select_option("dhanmondi")
     page.locator("#Input_Area").fill("1200")
     page.locator("#Input_Bedrooms").fill("3")
@@ -276,8 +284,7 @@ with sync_playwright() as pw:
     assert "Garden apartment" not in page.locator("main").inner_text()
 
     visit("/PropertyInquiry/Create?propertyId=1")
-    page.locator("main textarea").fill("Private question about water charges")
-    page.locator("main button[type=submit]").click()
+    assert page.locator("main textarea").is_visible()
     visit("/PropertyInquiry")
     assert owner in page.locator(".contact-person").inner_text()
     visit("/ViewingRequest/Create?propertyId=1")
@@ -337,6 +344,12 @@ with sync_playwright() as pw:
     for path in ["/Messaging", "/Messaging/Details/1"]:
         visit(path)
         assert owner in page.locator(".contact-person").inner_text()
+    visit("/Applications")
+    page.get_by_role("link", name="Garden apartment · Test PropertyOwner").click()
+    assert "Private owner reply" in page.locator("main").inner_text()
+    assert "Viewing · " in page.locator("main").inner_text()
+    for action in ["Open inquiry", "Open viewing appointment", "Open messages", "Open booking"]:
+        assert page.get_by_role("link", name=action, exact=False).is_visible()
     assert page.request.get("/CommunicationOverview").status == 403
     visit("/Properties/Details/1")
     page.get_by_text("Report this listing").click()
@@ -346,7 +359,7 @@ with sync_playwright() as pw:
     f.locator("button").click()
     login(owner)
     visit("/PropertyOwner/Dashboard")
-    page.locator("main").get_by_role("link", name="Rent statements").click()
+    page.locator("#site-menu").get_by_role("link", name="Rent and reports").click()
     assert page.get_by_role("link", name="Listed on Browse properties").get_attribute("href").endswith("/Properties/Details/1")
     assert page.locator("dt").filter(has_text="Active buildings").locator("..").locator("dd").inner_text() == "1"
     visit("/RentalDesk")
@@ -564,6 +577,7 @@ with sync_playwright() as pw:
         rendered = page.locator("main").inner_text()
         assert all(value in rendered for value in [tenant, owner, "Test Tenant", "Test PropertyOwner", "Garden apartment"])
         assert all(value not in rendered for value in ["Private owner reply", "Private viewing note", "Private question about water charges"])
+    assert page.request.get("/Applications").status == 403
     assert page.request.get("/Messaging/Details/1").status == 403
     visit("/ListingReports")
     page.locator("[name=remarks]").fill("Address checked")

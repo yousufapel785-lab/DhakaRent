@@ -17,6 +17,8 @@
     string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
 }
 <h1>Rent statements</h1>
+<p><a asp-controller="RentalDesk" asp-action="Index">Invoices and receipts</a> · <a asp-controller="Subscriptions" asp-action="Index">Accounting plan</a></p>
+<details class="mb-3"><summary>Building accounting tools</summary><a asp-controller="BuildingAccounts" asp-action="Index">Shared expenses and building accounts</a> · <a asp-controller="RentalMerchant" asp-action="Index">Rental payment account</a></details>
 <section class="card card-body mb-4" aria-labelledby="inventory-title">
     <h2 id="inventory-title" class="h4">Current inventory</h2>
     <dl class="row g-2 mb-3">

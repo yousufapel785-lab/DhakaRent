@@ -1,0 +1,17 @@
+@model List<DhakaRent.Web.UI.ViewModels.ApplicationHome>
+@{ ViewData["Title"] = User.IsInRole("Tenant") ? "My applications" : "Rental applications"; }
+<h1>@ViewData["Title"]</h1>
+@if (Model.Count == 0)
+{
+    <p>There are no inquiries, viewings or bookings yet.</p>
+    @if (User.IsInRole("Tenant")) { <a asp-controller="Properties" asp-action="Index">Find a home</a> }
+}
+@foreach (var home in Model)
+{
+    <article class="card card-body mb-2">
+        <h2 class="h5"><a asp-action="Details" asp-route-id="@home.Id" asp-route-contact="@home.ContactId">@home.Title · @home.Name</a></h2>
+        <span>@(User.IsInRole("Tenant") ? "Owner" : "Tenant") · @home.Name · Last activity @home.Updated.AddHours(6).ToString("dd MMM yyyy, HH:mm")</span>
+    </article>
+}
+@if (ViewBag.Page > 1) { <a asp-route-page="@(ViewBag.Page - 1)">Previous</a> }
+@if (ViewBag.More) { <a asp-route-page="@(ViewBag.Page + 1)">Next</a> }

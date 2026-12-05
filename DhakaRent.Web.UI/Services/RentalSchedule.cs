@@ -88,7 +88,7 @@ public sealed class RentalSchedule(IServiceScopeFactory scopes, ILogger<RentalSc
             var firstCoveredMonth = new DateOnly(start.Year, start.Month, 1);
             var month = lease.NextRentInvoiceMonth!.Value;
             if (month < firstCoveredMonth) month = firstCoveredMonth;
-            while (month <= today)
+            while (month <= today && (lease.ConfirmedMoveOut == null || month <= lease.ConfirmedMoveOut))
             {
                 if (!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month, cancellation))
                 {
@@ -109,7 +109,7 @@ public sealed class RentalSchedule(IServiceScopeFactory scopes, ILogger<RentalSc
                 }
                 month = month.AddMonths(1);
             }
-            lease.NextRentInvoiceMonth = month;
+            lease.NextRentInvoiceMonth = month > lease.ConfirmedMoveOut ? null : month;
         }
         await db.SaveChangesAsync(cancellation);
 

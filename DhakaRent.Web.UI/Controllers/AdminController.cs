@@ -121,6 +121,7 @@ namespace DhakaRent.Web.UI.Controllers
             var owner = await _userManager
                 .FindByIdAsync(property.OwnerId);
 
+            ViewData["OwnerId"] = property.OwnerId;
             // Map database entity to ViewModel
             var model = new AdminPropertyReviewViewModel
             {

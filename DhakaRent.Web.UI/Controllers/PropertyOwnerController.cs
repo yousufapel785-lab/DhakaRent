@@ -27,7 +27,7 @@ namespace DhakaRent.Web.UI.Controllers
 
         // Property Owner Dashboard
         [HttpGet]
-        public async Task<IActionResult> Dashboard()
+        public async Task<IActionResult> Dashboard([FromServices] DhakaRent.DataAccess.Context.ApplicationDbContext db)
         {
             var ownerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -41,6 +41,8 @@ namespace DhakaRent.Web.UI.Controllers
                 .GetPropertiesByOwnerIdAsync(ownerId))
                 .ToList();
 
+            ViewData["AwaitingResponse"] = await db.Set<RentalBooking>().CountAsync(b => b.OwnerId == ownerId &&
+                (b.Stage == BookingStage.Applied || b.Stage == BookingStage.Reviewed));
             // Prepare dashboard data
             var model = new PropertyOwnerDashboardViewModel
             {
@@ -77,10 +79,12 @@ namespace DhakaRent.Web.UI.Controllers
 
         // Display Add Property Form
         [HttpGet]
-        public async Task<IActionResult> CreateProperty()
+        public async Task<IActionResult> CreateProperty(int? unitId = null)
         {
-            ViewData["Units"] = await _assets.ListingUnitsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            return View(new PropertyCreateViewModel());
+            var units = await _assets.ListingUnitsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            if (unitId.HasValue && !units.Any(u => u.Value == unitId.ToString())) return NotFound();
+            ViewData["Units"] = units;
+            return View(new PropertyCreateViewModel { UnitId = unitId });
         }
 
         // Process Add Property Form

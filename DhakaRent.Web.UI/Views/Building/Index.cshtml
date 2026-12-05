@@ -24,6 +24,7 @@
         </a>
     </div>
 
+    <nav class="d-flex flex-wrap gap-3 mb-3" aria-label="Property inventory"><a asp-controller="PropertyOwner" asp-action="Dashboard" asp-fragment="listings">My listings</a><a asp-controller="Portfolio" asp-action="Index">Portfolio summary</a></nav>
     <!-- Success Message -->
     @if (TempData["SuccessMessage"] != null)
     {

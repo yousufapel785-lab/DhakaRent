@@ -5,45 +5,32 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var workspace = new List<(string Name, string Controller, string Action, string Icon)>();
-    if (User.IsInRole("Admin") || User.IsInRole("PropertyOwner"))
-        workspace.Add((User.IsInRole("Admin") ? "Subscription payments" : "Rent accounting", "Subscriptions", "Index", "clipboard-list"));
-    if (User.IsInRole("Tenant") || User.IsInRole("PropertyOwner") || User.IsInRole("Admin"))
-    {
-        workspace.Add(("Notifications", "Notifications", "Index", "clipboard-list"));
-        workspace.Add(("Rental bookings", "Bookings", "Index", "house"));
-    }
     if (User.IsInRole("Admin"))
     {
-        workspace.Add(("Dashboard", "Admin", "Dashboard", "layout-dashboard"));
-        workspace.Add(("Account reviews", "AccountReview", "Index", "clipboard-list"));
-        workspace.Add(("Listing contacts", "CommunicationOverview", "Index", "messages-square"));
-        workspace.Add(("Listing reports", "ListingReports", "Index", "clipboard-list"));
-        workspace.Add(("Review queue", "Admin", "PendingProperties", "clipboard-list"));
+        workspace.AddRange([
+            ("Dashboard", "Admin", "Dashboard", "layout-dashboard"),
+            ("Review listings", "Admin", "PendingProperties", "building-2"),
+            ("Reports and accounts", "AccountReview", "Index", "shield-check"),
+            ("Booking payment issues", "Bookings", "Index", "clipboard-list"),
+            ("Platform income", "Subscriptions", "Index", "store")]);
     }
-    if (User.IsInRole("PropertyOwner"))
+    else if (User.IsInRole("PropertyOwner"))
     {
-        workspace.Add(("My listings", "PropertyOwner", "Dashboard", "house"));
-        workspace.Add(("My buildings", "Building", "Index", "building-2"));
-        workspace.Add(("Rent statements", "RentStatements", "Index", "clipboard-list"));
-        workspace.Add(("Portfolio", "Portfolio", "Index", "building-2"));
-        workspace.Add(("Received inquiries", "OwnerInquiry", "Index", "message-circle"));
-        workspace.Add(("Viewing requests", "OwnerViewingRequest", "Index", "calendar-days"));
+        workspace.AddRange([
+            ("Dashboard", "PropertyOwner", "Dashboard", "layout-dashboard"),
+            ("Buildings and units", "Building", "Index", "building-2"),
+            ("Rental applications", "Applications", "Index", "messages-square"),
+            ("Tenants and leases", "RentalDesk", "Index", "house"),
+            ("Rent and reports", "RentStatements", "Index", "clipboard-list")]);
     }
-    if (User.IsInRole("Tenant"))
+    else if (User.IsInRole("Tenant"))
     {
-        workspace.Add(("My dashboard", "Tenant", "Dashboard", "layout-dashboard"));
-        workspace.Add(("My rental history", "Tenant", "RentalHistory", "house"));
-        workspace.Add(("AI rent estimate", "RentEstimate", "Index", "house"));
-        workspace.Add(("My wishlist", "SavedProperty", "Index", "heart"));
-        workspace.Add(("My inquiries", "PropertyInquiry", "Index", "message-circle"));
-        workspace.Add(("My viewing requests", "ViewingRequest", "Index", "calendar-days"));
+        workspace.AddRange([
+            ("Dashboard", "Tenant", "Dashboard", "layout-dashboard"),
+            ("My applications", "Applications", "Index", "messages-square"),
+            ("My home", "Tenant", "RentalHistory", "house"),
+            ("Bills and receipts", "RentalDesk", "Index", "clipboard-list")]);
     }
-    if (User.IsInRole("Tenant") || User.IsInRole("PropertyOwner"))
-        workspace.Add(("My conversations", "Messaging", "Index", "messages-square"));
-    if (User.IsInRole("Tenant") || User.IsInRole("PropertyOwner"))
-        workspace.Add(("Leases and billing", "RentalDesk", "Index", "clipboard-list"));
-    if (User.Identity?.IsAuthenticated == true)
-        workspace.Add(("Private documents", "Documents", "Index", "clipboard-list"));
     if (User.Identity?.IsAuthenticated == true)
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -52,7 +39,7 @@
             .Select(a => new { a.CanManageRepairs, a.CanReadAccounts }).Distinct().ToListAsync();
         if (permissions.Any(a => a.CanManageRepairs))
             workspace.Add(("Assigned repairs", "AssignedRepairs", "Index", "clipboard-list"));
-        if (User.IsInRole("PropertyOwner") || permissions.Any(a => a.CanReadAccounts))
+        if (!User.IsInRole("PropertyOwner") && permissions.Any(a => a.CanReadAccounts))
             workspace.Add(("Building accounts", "BuildingAccounts", "Index", "clipboard-list"));
     }
 }
@@ -69,18 +56,28 @@
             <h2>My workspace</h2>
             @foreach (var link in workspace)
             {
-                var current = link.Controller == "Admin" ? controller == "Admin" && (link.Action == "Dashboard") == (action == "Dashboard")
-                    : link.Controller == "Tenant" ? controller == "Tenant" && link.Action == action
-                    : link.Controller == "Building" ? controller is "Building" or "Floor" or "RentalUnit" : controller == link.Controller;
+                var current = link.Controller switch
+                {
+                    "Admin" or "Tenant" => controller == link.Controller && action == link.Action,
+                    "PropertyOwner" => controller == "PropertyOwner" && action == "Dashboard",
+                    "Building" => controller is "Building" or "Floor" or "RentalUnit" or "Portfolio" || controller == "PropertyOwner" && action != "Dashboard",
+                    "Applications" => controller is "Applications" or "Messaging" or "ViewingRequest" or "OwnerViewingRequest" or "PropertyInquiry" or "OwnerInquiry" or "Bookings",
+                    "AccountReview" => controller is "AccountReview" or "ListingReports" or "CommunicationOverview" or "Documents",
+                    "RentStatements" => controller is "RentStatements" or "Subscriptions" or "RentalMerchant" or "BuildingAccounts",
+                    _ => controller == link.Controller
+                };
                 <a asp-controller="@link.Controller" asp-action="@link.Action" aria-current="@(current ? "location" : null)">
                     <img src="@Url.Content($"~/icons/{link.Icon}.svg")" alt="" />@link.Name
                 </a>
             }
         }
-        <h2>Neighborhoods</h2>
-        @foreach (var area in new[] { "Mirpur", "Dhanmondi", "Uttara", "Gulshan" })
+        @if (User.Identity?.IsAuthenticated != true)
         {
-            <a href="@Url.Action("Index", "Properties")?Area=@area"><img src="~/icons/map-pin.svg" alt="" />@area</a>
+            <h2>Neighborhoods</h2>
+            @foreach (var area in new[] { "Mirpur", "Dhanmondi", "Uttara", "Gulshan" })
+            {
+                <a href="@Url.Action("Index", "Properties")?Area=@area"><img src="~/icons/map-pin.svg" alt="" />@area</a>
+            }
         }
     </nav>
 </aside>

@@ -32,6 +32,9 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         if (page is < 1 or > 1000000) return BadRequest();
         var query = Mine.AsNoTracking();
         if (Admin && !string.IsNullOrEmpty(account)) query = query.Where(b => b.OwnerId == account || b.TenantId == account);
+        else if (Admin) query = query.Where(b => b.Stage == BookingStage.Disputed || b.Stage == BookingStage.RefundDue ||
+            b.Stage == BookingStage.PayoutDue || b.Payments.Any(p => p.Status == TenancyPaymentStatus.Review ||
+                p.RefundDue > 0 && p.RefundReceipt == null));
         ViewBag.Page = page;
         ViewBag.Account = account;
         var list = await query.OrderByDescending(b => b.Id).Skip((page-1)*30).Take(31).ToListAsync();
@@ -46,6 +49,7 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         var people = await db.Users.Where(u => u.Id == b.OwnerId || u.Id == b.TenantId)
             .ToDictionaryAsync(u => u.Id, u => u.FullName);
         ViewBag.People = people;
+        ViewBag.OwnerVerified = await db.Users.AnyAsync(u => u.Id == b.OwnerId && u.OwnerVerifiedUtc != null);
         if (Actor == b.OwnerId && b.DirectTerms)
             ViewBag.TenantEmail = await db.Users.Where(u => u.Id == b.TenantId).Select(u => u.Email).SingleAsync();
         ViewBag.ActiveParties = await PartiesActive(b);
@@ -67,19 +71,20 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         if (p?.Unit == null || !p.IsPubliclyAvailable || p.PropertyType == PropertyType.Shop || p.OwnerId == Actor ||
             p.Unit.Floor.Building.OwnerId != p.OwnerId || await db.Users.AnyAsync(u => (u.Id == p.OwnerId || u.Id == Actor) && u.IsSuspended)) return NotFound();
         if (!ModelState.IsValid || !accepted || occupants < 1 || occupants > 100 ||
-            moveIn < OwnerSubscription.Today || p.AvailableFrom is DateTime available && moveIn < DateOnly.FromDateTime(available))
+            moveIn >= new DateOnly(9999, 12, 1) || moveIn < OwnerSubscription.Today || p.AvailableFrom is DateTime available && moveIn < DateOnly.FromDateTime(available))
             return BadRequest("Choose a move-in date on or after availability, enter 1–100 residents and accept the booking terms.");
         var existing = await db.Set<RentalBooking>().Where(b => b.TenantId == Actor && b.UnitId == p.UnitId &&
             (int)b.Stage <= (int)BookingStage.Disputed).FirstOrDefaultAsync();
         if (existing != null) return Back(existing.Id, "You already have an application for this unit.");
-        if (await db.TenantHasHomeAsync(Actor))
+        if (await db.TenantHasHomeAsync(Actor, moveIn))
         {
-            TempData["HomeConflict"] = "You already have an approved reservation or a lease. Close it before booking another home.";
+            TempData["HomeConflict"] = "Your reservation or lease overlaps this move-in. Check your confirmed move-out date in Leases and billing.";
             return RedirectToAction("Dashboard", "Tenant");
         }
         var b = new RentalBooking { PropertyId = p.Id, UnitId = p.Unit.Id, TenantId = Actor, OwnerId = p.OwnerId,
             ListingTitle = p.Title, Address = p.Address, ListingVersion = p.UpdatedAt, MonthlyRent = p.MonthlyRent,
-            MoveIn = moveIn, Occupants = occupants, Advance = 2 * p.MonthlyRent, DirectTerms = true, CombinedMoveIn = true };
+            MoveIn = moveIn, Occupants = occupants, QuotedFirstRent = RentalBooking.ProratedRent(p.MonthlyRent, moveIn), DirectTerms = true, CombinedMoveIn = true };
+        b.Advance = b.MoveInTotal;
         b.Record(Actor, "Tenant applied. The owner will quote one move-in payment covering the advance, first rent and utilities.");
         db.Add(b);
         await db.SaveChangesAsync();
@@ -96,11 +101,11 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         if (b.LeaseConfirmedUtc.HasValue) return Back(id, "The lease has already been confirmed.");
         if (b.Stage != BookingStage.AdvanceVerified || !b.HoldsUnit || b.Unit.OccupancyStatus != UnitOccupancyStatus.Reserved ||
             b.PaidUtc == null || b.Sandbox == null || !BookingWorkflow.Matches(b) || !await PartiesActive(b) ||
-            await db.TenantHasHomeAsync(b.TenantId, id, b.LeaseId) ||
+            await db.TenantHasHomeAsync(b.TenantId, b.MoveIn, id, b.LeaseId) ||
             !b.CombinedMoveIn && !await db.Set<TenancyPayment>().AnyAsync(p => p.RentalBookingId == id && p.RentInvoiceId == null &&
                 p.Status == TenancyPaymentStatus.Verified && p.Amount == b.MonthlyRent && p.RefundDue == 0) ||
             await db.Leases.IgnoreQueryFilters().AnyAsync(l => l.UnitId == b.UnitId && l.EndDate == null))
-            return Back(id, "Review the current reservation and both verified payments before confirming.");
+            return Back(id, "Review the reservation, move-in date and verified payment before confirming.");
         if (b.Sandbox == false)
         {
             var lease = new LeaseAgreement { TenantId = b.TenantId, UnitId = b.UnitId, StartDate = b.MoveIn,
@@ -129,8 +134,11 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         if (command == "approve")
         {
             if (Actor != b.OwnerId) return Back(id, "Only the property owner can approve this booking.");
-            if (await db.TenantHasHomeAsync(b.TenantId, id, b.LeaseId))
+            if (await db.TenantHasHomeAsync(b.TenantId, b.MoveIn, id, b.LeaseId))
                 return Back(id, "This tenant already has an approved reservation or an open lease.");
+            if (!gateway.Sandbox && b.QuotedFirstRent.HasValue &&
+                !await db.Users.AnyAsync(u => u.Id == b.OwnerId && u.OwnerVerifiedUtc != null))
+                return Back(id, "Your owner identity review must be completed before reserving a home for live payment.");
             if (b.CombinedMoveIn)
             {
                 if (!ModelState.IsValid || new[] { water, gas, electricity, service }.Any(v => v < 0 || v > 10000000 || decimal.Round(v, 2) != v))
@@ -157,6 +165,10 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         if (command == "keys" && b.DirectTerms && !b.CombinedMoveIn && !await db.Set<TenancyPayment>().AnyAsync(p => p.RentalBookingId == id &&
             p.RentInvoiceId == null && p.Status == TenancyPaymentStatus.Verified && p.RefundDue == 0))
             return Back(id, "Pay the one-month advance rent before confirming the lease.");
+        if (command == "keys" && await db.Leases.IgnoreQueryFilters().AnyAsync(l => l.TenantId == b.TenantId &&
+            l.Id != b.LeaseId && !l.AwaitingHandover &&
+            (l.EndDate == null || l.ConfirmedMoveOut != null && l.EndDate >= b.MoveIn)))
+            return Back(id, "Record the previous home's actual move-out before handing over the new keys.");
         if (command == "keys" && b.DirectTerms && !b.LeaseConfirmedUtc.HasValue)
             return Back(id, "The owner must review and confirm the lease first.");
         try { BookingWorkflow.Decide(b, command, Actor, Admin, note, await PartiesActive(b)); }
@@ -188,10 +200,13 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
         var b = await Bookings.SingleOrDefaultAsync(x => x.Id == id && x.TenantId == Actor);
         if (b == null) return NotFound();
         var merchant = await gateway.ForRentalAsync(b);
+        if (!merchant.Sandbox && b.QuotedFirstRent.HasValue && !b.Sandbox.HasValue &&
+            !await db.Users.AnyAsync(u => u.Id == b.OwnerId && u.OwnerVerifiedUtc != null))
+            return Back(id, "Live payment is waiting for the owner's identity review.");
         if (!CheckoutEnabled(merchant) || !await PartiesActive(b) || !BookingWorkflow.Matches(b) || b.Stage != BookingStage.AwaitingAdvance ||
             !b.HoldsUnit || b.ExpiresUtc <= DateTime.UtcNow || b.Sandbox.HasValue && b.Sandbox != gateway.Sandbox)
             return Back(id, "Checkout unavailable. Check the hold deadline and booking status.");
-        if (await db.TenantHasHomeAsync(b.TenantId, id, b.LeaseId))
+        if (await db.TenantHasHomeAsync(b.TenantId, b.MoveIn, id, b.LeaseId))
             return Back(id, "Checkout blocked because this tenant has another approved reservation or lease.");
         if (b.Sandbox.HasValue)
             return gateway.IsHostedUrl(b.CheckoutUrl) ? Redirect(b.CheckoutUrl!) : Back(id, "Use Check payment status for the existing checkout.");
@@ -296,13 +311,13 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
             {
                 var month = new DateOnly(b.MoveIn.Year, b.MoveIn.Month, 1);
                 var first = new RentInvoice { Month = month, DueDate = b.MoveIn.Day > 10 ? b.MoveIn : month.AddDays(9) };
-                first.Charges.Add(new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent });
+                first.Charges.Add(new InvoiceCharge { Description = "Rent", Amount = b.FirstRent });
                 if (b.CombinedMoveIn)
                 {
                     first.Charges.AddRange(b.UtilityCharges());
                     first.UtilitiesPosted = true;
                 }
-                first.Payments.Add(new ManualPayment { Amount = b.CombinedMoveIn ? b.MonthlyRent + b.Utilities : Math.Min(b.Advance, lease.MonthlyRent),
+                first.Payments.Add(new ManualPayment { Amount = b.CombinedMoveIn ? b.FirstRent + b.Utilities : Math.Min(b.Advance, lease.MonthlyRent),
                     ConfirmedAtUtc = b.PaidUtc!.Value, ConfirmedBy = "SSLCOMMERZ", Reference = b.Reference });
                 lease.AdvanceRefundDue = b.CombinedMoveIn ? 0 : Math.Max(0, b.Advance - lease.MonthlyRent);
                 lease.Invoices.Add(first);

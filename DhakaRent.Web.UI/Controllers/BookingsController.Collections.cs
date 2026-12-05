@@ -168,7 +168,7 @@ public partial class BookingsController
         var amount = b.Advance;
         var date = b.PaidUtc.Value;
         var reference = b.Reference;
-        var purpose = b.CombinedMoveIn ? $"Move-in · final month BDT {b.MonthlyRent:N2}, first rent BDT {b.MonthlyRent:N2}, utilities BDT {b.Utilities:N2}" : b.DirectTerms ? "Booking confirmation / first rent credit" : "Booking deposit";
+        var purpose = b.CombinedMoveIn ? $"Move-in · final month BDT {b.MonthlyRent:N2}, first rent BDT {b.FirstRent:N2}, utilities BDT {b.Utilities:N2}" : b.DirectTerms ? "Booking confirmation / first rent credit" : "Booking deposit";
         var status = b.SettlementReference == null ? b.StatusLabel : $"{b.StatusLabel} · {b.SettlementReference}";
         if (paymentId.HasValue)
         {

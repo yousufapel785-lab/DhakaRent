@@ -42,6 +42,7 @@ public sealed class ActivityNotice
             url.Action("Dashboard", "PropertyOwner") + $"#listing-{Target}",
         "report" => url.Action("Index", "ListingReports", new { id = Target }),
         "subscription" => url.Action("Index", "Subscriptions", new { search = Text }) + $"#payment-{Id}",
+        "billing" when owner && Text.StartsWith("owner-review-") => url.Action("Index", "RentalMerchant"),
         "maintenance" => url.Action("Index", "RentalDesk") + $"#ticket-{Id}",
         "receipt" => url.Action("Index", "RentalDesk") + $"#bill-{Target}",
         _ => url.Action("Index", "RentalDesk") + BillingAnchor()

@@ -15,65 +15,9 @@
             + Add New Property
         </a>
     </div>
+    <p><a class="btn btn-primary" asp-controller="Applications" asp-action="Index">Review rental applications (@ViewData["AwaitingResponse"] awaiting reply)</a>
+        <a class="btn btn-outline-primary" asp-controller="Building" asp-action="Index">Manage buildings and units</a></p>
     @await Component.InvokeAsync("DashboardNotifications")
-
-
-    
-    
-    <!-- PropertyOwner Inquiry and Messaging Navigation -->
-    <div class="mb-4 d-flex flex-wrap gap-2">
-
-        <a asp-controller="Subscriptions" asp-action="Index" class="btn btn-outline-primary">Rent accounting plan</a>
-        <a asp-controller="RentStatements" asp-action="Index" class="btn btn-primary">Rent statements</a>
-
-        <!-- Received Inquiries -->
-        <a asp-controller="OwnerInquiry"
-           asp-action="Index"
-           class="btn btn-outline-primary">
-            Received Inquiries
-        </a>
-
-        <!-- My Conversations -->
-        <a asp-controller="Messaging"
-           asp-action="Index"
-           class="btn btn-primary">
-            My Conversations
-        </a>
-
-    </div>
-
-    
-    <!-- Viewing Requests Management Card -->
-    <div class="row mb-4">
-        <div class="col-md-4">
-
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-
-                    <h5 class="card-title fw-bold">
-                        Viewing Requests
-                    </h5>
-
-                    <p class="card-text text-muted">
-                        Manage property viewing appointments,
-                        accept or reject requests, propose new
-                        viewing times, and track their status.
-                    </p>
-
-                    <a asp-controller="OwnerViewingRequest"
-                       asp-action="Index"
-                       class="btn btn-primary">
-                        <i class="bi bi-calendar-check me-1"></i>
-                        Received Viewing Requests
-                    </a>
-
-                </div>
-            </div>
-
-        </div>
-    </div>
-
-
     @if (TempData["SuccessMessage"] != null)
     {
         <div class="alert alert-success">
@@ -123,7 +67,7 @@
     </div>
 
     <!-- Property List -->
-    <div class="card shadow-sm">
+    <div class="card shadow-sm" id="listings">
         <div class="card-header">
             <h5 class="mb-0">My Submitted Properties</h5>
         </div>
