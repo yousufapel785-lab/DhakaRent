@@ -191,6 +191,13 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
             await CompleteHandover(b);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        if (command == "keys")
+        {
+            if (b.OwnerConfirmed && b.TenantConfirmed)
+                return Back(id, "Handover complete. Open the lease below.");
+            return Back(id, b.OwnerConfirmed ? "Keys marked as delivered. Waiting for the tenant to confirm receipt."
+                : "Keys marked as received. Waiting for the owner to confirm delivery.");
+        }
         return Back(id, "Booking updated.");
     }
 
@@ -334,6 +341,20 @@ public partial class BookingsController(ApplicationDbContext db, SslCommerzGatew
             "Both parties confirmed the keys. Lease activated.");
         await db.SaveChangesAsync();
 
+    }
+
+    [HttpPost, Authorize(Roles = "PropertyOwner")]
+    public async Task<IActionResult> EndSandboxLease(int id, DateOnly end)
+    {
+        var lease = SandboxLeaseHistory.HandedOver(db).Where(b => b.Id == id && b.OwnerId == Actor);
+        var booking = await lease.AsNoTracking().SingleOrDefaultAsync();
+        if (booking == null) return NotFound();
+        if (!ModelState.IsValid || end < booking.MoveIn || end > OwnerSubscription.Today)
+            return Back(id, "Choose a move-out date between move-in and today.");
+
+        var saved = await lease.Where(b => b.SandboxMoveOut == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(b => b.SandboxMoveOut, end));
+        return Back(id, saved == 1 ? "Sandbox move-out saved." : "A move-out has already been recorded.");
     }
 
     [HttpPost, Authorize(Roles = "Admin,PropertyOwner")]

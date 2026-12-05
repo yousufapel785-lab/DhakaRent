@@ -1,6 +1,7 @@
 @model IReadOnlyList<DhakaRent.Web.UI.ViewModels.TenantRentalStay>
 @{
     ViewData["Title"] = "My rental history";
+    var sandbox = (List<DhakaRent.Web.UI.Services.SandboxLease>)ViewData["SandboxLeases"]!;
     var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(6));
 }
 <h1>My home and rental history</h1><p><a asp-controller="RentalDesk" asp-action="Index">Lease details, departure date and receipts</a></p>
@@ -8,9 +9,10 @@
 @foreach (var current in new[] { true, false })
 {
     var stays = Model.Where(s => (s.MoveOut == null) == current).ToList();
+    var demos = sandbox.Where(s => (s.MoveOut == null) == current).ToList();
     <section class="mb-4">
         <h2 class="h4">@(current ? "Current home" : "Past homes")</h2>
-        @if (stays.Count == 0)
+        @if (stays.Count == 0 && demos.Count == 0)
         {
             <p>@(current ? "No current lease." : "No completed tenancies yet.")</p>
         }
@@ -34,7 +36,12 @@
                     <dt class="col-sm-4">Length of stay</dt><dd class="col-sm-8">@days @(days == 1 ? "day" : "days") @(current ? "including today" : "including move-out day")</dd>
                     <dt class="col-sm-4">Monthly rent</dt><dd class="col-sm-8">৳@stay.MonthlyRent.ToString("N2")</dd>
                 </dl>
+                <a asp-controller="RentalDesk" asp-action="Index" asp-fragment="@($"lease-{stay.LeaseId}")">Open lease #@stay.LeaseId and billing</a>
             </article>
+        }
+        @foreach (var demo in demos)
+        {
+            <partial name="_SandboxLease" model="demo" />
         }
     </section>
 }

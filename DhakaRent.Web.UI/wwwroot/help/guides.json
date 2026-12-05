@@ -101,7 +101,7 @@
     "path": "Tenant/RentalHistory",
     "title": {"en": "See my current and past homes", "bn": "বর্তমান ও আগের বাসা দেখুন"},
     "examples": ["my rental history which home landlord how long", "ami kon basay vara achi history", "আগের বাসার ইতিহাস মালিক"],
-    "steps": {"en": ["Open My home. Current home shows the building, unit, owner and move-in date.", "Scroll to Past homes for completed leases. Upcoming leases appear separately before handover."], "bn": ["My home খুলুন। Current home-এ বিল্ডিং, ইউনিট, মালিক ও ওঠার তারিখ পাবেন।", "শেষ হওয়া লিজ Past homes-এ দেখুন। চাবি পাওয়ার আগে নিশ্চিত লিজ Upcoming leases-এ দেখায়।"]}
+    "steps": {"en": ["Open My home. Current home shows the building, unit, owner and move-in date.", "Scroll to Past homes for completed leases. Until both sides confirm the keys, check Upcoming leases. After a sandbox handover, open the sandbox lease under Current home for the test receipt."], "bn": ["My home খুলুন। Current home-এ বিল্ডিং, ইউনিট, মালিক ও ওঠার তারিখ পাবেন।", "শেষ হওয়া লিজ Past homes-এ দেখুন। দুই পক্ষ চাবি নিশ্চিত করা পর্যন্ত Upcoming leases দেখুন। Sandbox-এ হস্তান্তর শেষ হলে Current home থেকে লিজ ও পরীক্ষামূলক রসিদ খুলুন।"]}
   },
   {
     "id": "departure",
@@ -165,7 +165,7 @@
     "path": "Applications",
     "title": {"en": "Confirm a paid tenant's lease", "bn": "পেমেন্টের পরে লিজ নিশ্চিত করুন"},
     "examples": ["confirm lease after payment tenant email prefilled", "advance deyar por lease dibo", "পেমেন্টের পর লিজ নিশ্চিত", "paid tenant lease agreement no email needed"],
-    "steps": {"en": ["Open Rental applications and select the paid booking.", "Review the prefilled tenant, building, unit and advance. Choose Confirm lease once.", "After key handover, use Tenants and leases to manage the agreement and bills."], "bn": ["Rental applications থেকে পেমেন্ট হওয়া বুকিং খুলুন।", "আগে থেকেই পূরণ করা Tenant, বিল্ডিং, ইউনিট ও অগ্রিম মিলিয়ে একবার Confirm lease চাপুন।", "চাবি হস্তান্তরের পরে Tenants and leases থেকে চুক্তি ও বিল দেখুন।"]}
+    "steps": {"en": ["Open Rental applications and select the paid booking.", "Review the prefilled tenant, building, unit and advance. Choose Confirm lease once.", "Once both sides confirm the keys, open Tenants and leases. For a sandbox booking, open the sandbox lease to see the terms and test receipt."], "bn": ["Rental applications থেকে পেমেন্ট হওয়া বুকিং খুলুন।", "আগে থেকেই পূরণ করা Tenant, বিল্ডিং, ইউনিট ও অগ্রিম মিলিয়ে একবার Confirm lease চাপুন।", "দুই পক্ষ চাবি নিশ্চিত করলে Tenants and leases খুলুন। Sandbox বুকিং হলে সেখানে লিজের শর্ত ও পরীক্ষামূলক রসিদ পাবেন।"]}
   },
   {
     "id": "manual",

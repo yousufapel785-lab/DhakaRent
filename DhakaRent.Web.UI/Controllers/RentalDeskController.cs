@@ -28,6 +28,7 @@ public class RentalDeskController(IRentalOperations operations, ListingAssets in
             ViewData["Units"] = await inventory.VacantUnitsAsync(Actor);
             ViewData["CanBill"] = await db.ActiveRentAccounting(DhakaRent.Entities.Models.OwnerSubscription.Today).AnyAsync(p => p.OwnerId == Actor);
         }
+        ViewData["SandboxLeases"] = await SandboxLeaseHistory.ForAccount(db, Actor, owner, HttpContext.RequestAborted);
         ViewBag.BookingIds = await db.Set<DhakaRent.Entities.Models.RentalBooking>().Where(b => b.DirectTerms && b.LeaseId.HasValue &&
             (owner ? b.OwnerId == Actor : b.TenantId == Actor)).ToDictionaryAsync(b => b.LeaseId!.Value, b => b.Id);
         return View(await operations.GetLeasesAsync(Actor, owner));

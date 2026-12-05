@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using DhakaRent.DataAccess.Context;
 using DhakaRent.Web.UI.ViewModels;
+using DhakaRent.Web.UI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,10 +25,11 @@ public class TenantController(ApplicationDbContext db) : Controller
                            from owner in owners.DefaultIfEmpty()
                            where lease.TenantId == tenantId
                            orderby lease.StartDate descending, lease.Id descending
-                           select new TenantRentalStay(building.Name, building.Address, building.Area,
+                           select new TenantRentalStay(lease.Id, building.Name, building.Address, building.Area,
                                floor.FloorNumber, floor.Label, lease.Unit.UnitNumber,
                                owner == null ? null : owner.FullName, lease.StartDate, lease.EndDate,
                                lease.AgreedUntil, lease.MonthlyRent)).ToListAsync(cancellationToken);
+        ViewData["SandboxLeases"] = await SandboxLeaseHistory.ForAccount(db, tenantId!, false, cancellationToken);
         return View(stays);
     }
 }

@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Leases and billing";
     var owner = User.IsInRole("PropertyOwner");
+    var sandbox = (List<DhakaRent.Web.UI.Services.SandboxLease>)ViewData["SandboxLeases"]!;
     var canBill = ViewData["CanBill"] is true;
     var today = DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd");
 }
@@ -36,7 +37,11 @@
         </form>
     </details>
 }
-@if (Model.Count == 0) { <p class="alert alert-info">There are no leases for this account yet.</p> }
+@foreach (var demo in sandbox)
+{
+    <partial name="_SandboxLease" model="demo" />
+}
+@if (Model.Count == 0 && sandbox.Count == 0) { <p class="alert alert-info">There are no leases for this account yet.</p> }
 @foreach (var group in Model.GroupBy(l => l.Unit.Floor.BuildingId))
 {
     <h2>@group.First().Unit.Floor.Building.Name</h2>

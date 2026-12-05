@@ -180,11 +180,35 @@ await Booking("","").Notify(provider.Reference,"receipt");
 await Collect(4,"one",null,15000);
 await Booking("owner","PropertyOwner").ConfirmLease(4);
 await Decide(4,"one","Tenant","keys");
+async Task<List<SandboxLease>> TenantDemos(string actor)
+{
+    var result = (ViewResult)await As(new TenantController(db), actor, "Tenant").RentalHistory(default);
+    return (List<SandboxLease>)result.ViewData["SandboxLeases"]!;
+}
+async Task<ViewResult> OwnerDesk(string actor) =>
+    (ViewResult)await As(new RentalDeskController(ops, new ListingAssets(db), null!, db), actor, "PropertyOwner").Index();
+
+Expect((await TenantDemos("one")).Count == 0, "One key confirmation activated the home.");
 await Decide(4,"owner","PropertyOwner","keys");
 provider.Expected=1000;
 provider.Amount="1000.00";
 Expect((await Row(4)).Stage == BookingStage.Completed && (await Row(4)).Unit.OccupancyStatus == UnitOccupancyStatus.Vacant &&
     await db.Leases.CountAsync() == 1, "Sandbox affected the tenancy ledger.");
+await Decide(4,"owner","PropertyOwner","keys");
+var home = (await TenantDemos("one")).Single();
+var ownerHome = ((List<SandboxLease>)(await OwnerDesk("owner")).ViewData["SandboxLeases"]!).Single();
+Expect(home == ownerHome && home.BookingId == 4 && home.MoveOut == null && home.Unit == "102",
+    "Completed handover missing or duplicated on one side.");
+Expect((await TenantDemos("two")).Count == 0 &&
+    ((List<SandboxLease>)(await OwnerDesk("other-owner")).ViewData["SandboxLeases"]!).Count == 0,
+    "Sandbox history leaked to another account.");
+Expect(await Booking("other-owner","PropertyOwner").EndSandboxLease(4,today) is NotFoundResult,
+    "Another owner ended the sandbox lease.");
+await Booking("owner","PropertyOwner").EndSandboxLease(4,today.AddDays(1));
+Expect((await TenantDemos("one")).Single().MoveOut == null, "Future sandbox move-out accepted.");
+await Booking("owner","PropertyOwner").EndSandboxLease(4,today);
+Expect((await TenantDemos("one")).Single().MoveOut == today, "Sandbox tenancy missing from past homes.");
+Expect(await Booking("owner","PropertyOwner").EndSandboxLease(2,today) is NotFoundResult, "Sandbox move-out modified a live lease.");
 await ApplyLegacy("two");
 await Approve(5);
 await Pay(5,"two");
@@ -280,6 +304,10 @@ await Booking(secondOwner.Id,"PropertyOwner").ConfirmLease(7);
 await Decide(7,secondOwner.Id,"PropertyOwner","keys");
 await Decide(7,"two","Tenant","keys");
 var combinedLease=(await Row(7)).LeaseId!.Value;
+var liveHome = (ViewResult)await As(new TenantController(db), "two", "Tenant").RentalHistory(default);
+Expect(((List<TenantRentalStay>)liveHome.Model!).Any(h => h.LeaseId == combinedLease && h.MoveOut == null) &&
+    ((List<LeaseAgreement>)(await OwnerDesk(secondOwner.Id)).Model!).Any(l => l.Id == combinedLease),
+    "Completed live handover missing from tenant history or owner's desk.");
 var prepaid = await db.Invoices.AsNoTracking().Include(i=>i.Charges).Include(i=>i.Payments).SingleAsync(i=>i.LeaseAgreementId==combinedLease);
 Expect(prepaid.Balance == 0 && prepaid.UtilitiesPosted && prepaid.Payments.Single().Amount == firstRent + 1000 &&
     prepaid.Charges.Count==5 && (await db.Leases.FindAsync(combinedLease))!.Deposit==8000,

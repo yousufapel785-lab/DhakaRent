@@ -1242,6 +1242,9 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Property<bool?>("Sandbox")
                         .HasColumnType("bit");
 
+                    b.Property<DateOnly?>("SandboxMoveOut")
+                        .HasColumnType("date");
+
                     b.Property<decimal>("Service")
                         .HasColumnType("decimal(18,2)");
 
