@@ -5,6 +5,8 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var workspace = new List<(string Name, string Controller, string Action, string Icon)>();
+    var shortcuts = new List<(string Name, string Controller, string Action, string Icon)>();
+    var shortcutTitle = "Tools";
     if (User.IsInRole("Admin"))
     {
         workspace.AddRange([
@@ -13,6 +15,11 @@
             ("Reports and accounts", "AccountReview", "Index", "shield-check"),
             ("Booking payment issues", "Bookings", "Index", "clipboard-list"),
             ("Platform income", "Subscriptions", "Index", "store")]);
+        shortcutTitle = "Review tools";
+        shortcuts.AddRange([
+            ("Listing complaints", "ListingReports", "Index", "clipboard-list"),
+            ("Listing contacts", "CommunicationOverview", "Index", "messages-square"),
+            ("Document reviews", "Documents", "Index", "shield-check")]);
     }
     else if (User.IsInRole("PropertyOwner"))
     {
@@ -22,6 +29,12 @@
             ("Rental applications", "Applications", "Index", "messages-square"),
             ("Tenants and leases", "RentalDesk", "Index", "house"),
             ("Rent and reports", "RentStatements", "Index", "clipboard-list")]);
+        shortcutTitle = "Owner tools";
+        shortcuts.AddRange([
+            ("List a property", "PropertyOwner", "CreateProperty", "building-2"),
+            ("My conversations", "Messaging", "Index", "messages-square"),
+            ("Building portfolio", "Portfolio", "Index", "layers-2"),
+            ("Accounting plan", "Subscriptions", "Index", "store")]);
     }
     else if (User.IsInRole("Tenant"))
     {
@@ -30,6 +43,11 @@
             ("My applications", "Applications", "Index", "messages-square"),
             ("My home", "Tenant", "RentalHistory", "house"),
             ("Bills and receipts", "RentalDesk", "Index", "clipboard-list")]);
+        shortcutTitle = "Rental tools";
+        shortcuts.AddRange([
+            ("AI rent estimator", "RentEstimate", "Index", "layers-2"),
+            ("My wishlist", "SavedProperty", "Index", "heart"),
+            ("My conversations", "Messaging", "Index", "messages-square")]);
     }
     if (User.Identity?.IsAuthenticated == true)
     {
@@ -53,22 +71,24 @@
         <a asp-controller="Properties" asp-action="Index" aria-current="@(controller == "Properties" ? "location" : null)"><img src="~/icons/building-2.svg" alt="" />Browse properties</a>
         @if (workspace.Count > 0)
         {
-            <h2>My workspace</h2>
-            @foreach (var link in workspace)
+            @foreach (var group in new[] { (Title: "My workspace", Links: workspace), (Title: shortcutTitle, Links: shortcuts) })
             {
-                var current = link.Controller switch
+                <h2>@group.Title</h2>
+                @foreach (var link in group.Links)
                 {
-                    "Admin" or "Tenant" => controller == link.Controller && action == link.Action,
-                    "PropertyOwner" => controller == "PropertyOwner" && action == "Dashboard",
-                    "Building" => controller is "Building" or "Floor" or "RentalUnit" or "Portfolio" || controller == "PropertyOwner" && action != "Dashboard",
-                    "Applications" => controller is "Applications" or "Messaging" or "ViewingRequest" or "OwnerViewingRequest" or "PropertyInquiry" or "OwnerInquiry" or "Bookings",
-                    "AccountReview" => controller is "AccountReview" or "ListingReports" or "CommunicationOverview" or "Documents",
-                    "RentStatements" => controller is "RentStatements" or "Subscriptions" or "RentalMerchant" or "BuildingAccounts",
-                    _ => controller == link.Controller
-                };
-                <a asp-controller="@link.Controller" asp-action="@link.Action" aria-current="@(current ? "location" : null)">
-                    <img src="@Url.Content($"~/icons/{link.Icon}.svg")" alt="" />@link.Name
-                </a>
+                    var current = link.Controller switch
+                    {
+                        "Admin" or "Tenant" or "PropertyOwner" => controller == link.Controller && action == link.Action,
+                        "Building" => controller is "Building" or "Floor" or "RentalUnit" || controller == "PropertyOwner" && action == "EditProperty",
+                        "Applications" => controller is "Applications" or "ViewingRequest" or "OwnerViewingRequest" or "PropertyInquiry" or "OwnerInquiry" or "Bookings",
+                        "AccountReview" => controller is "AccountReview",
+                        "RentStatements" => controller is "RentStatements" or "RentalMerchant" or "BuildingAccounts",
+                        _ => controller == link.Controller
+                    };
+                    <a class="@(group.Title == shortcutTitle ? "tool-link" : null)" asp-controller="@link.Controller" asp-action="@link.Action" aria-current="@(current ? "location" : null)">
+                        <img src="@Url.Content($"~/icons/{link.Icon}.svg")" alt="" />@link.Name
+                    </a>
+                }
             }
         }
         @if (User.Identity?.IsAuthenticated != true)

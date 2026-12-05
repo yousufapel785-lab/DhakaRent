@@ -106,6 +106,14 @@ builder.Services.AddHttpClient<DhakaRent.Web.UI.Services.SslCommerzGateway>(clie
     client.MaxResponseContentBufferSize = 256_000;
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 
+builder.Services.AddHttpClient("help-model", client =>
+{
+    client.BaseAddress = new Uri("http://127.0.0.1:11434/");
+    client.Timeout = TimeSpan.FromSeconds(18);
+    client.MaxResponseContentBufferSize = 64_000;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+builder.Services.AddSingleton<DhakaRent.Web.UI.Services.HelpLibrary>();
+
 builder.Services.AddHttpClient("geocoding", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(5);
@@ -117,6 +125,9 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("geocoding", _ => RateLimitPartition.GetFixedWindowLimiter("geocoding",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 1, Window = TimeSpan.FromSeconds(1) }));
+    options.AddPolicy("help-chat", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 15, Window = TimeSpan.FromMinutes(1) }));
     options.AddPolicy("recovery", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(10) }));

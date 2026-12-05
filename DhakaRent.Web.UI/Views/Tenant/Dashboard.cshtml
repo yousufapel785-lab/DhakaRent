@@ -7,7 +7,6 @@
     <h1>Tenant dashboard</h1>
     @if (TempData["HomeConflict"] is string conflict) { <p class="alert alert-info" role="status">@conflict</p> }
     @await Component.InvokeAsync("MonthlyPayments")
-    @await Component.InvokeAsync("DashboardNotifications")
 
     <div class="card mt-4"><div class="card-body">
         <h2>Find a rental</h2>

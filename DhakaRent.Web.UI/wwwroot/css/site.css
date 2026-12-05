@@ -240,3 +240,34 @@ body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .estimate-answer { padding: 1.25rem; background: #edf6f0; border: 1px solid var(--line); border-radius: .9rem; }
 .estimate-price { color: #145b49; font-size: 2rem; font-weight: 750; }
 .estimate-price small { font-size: 1rem; font-weight: 500; }
+
+.notice-trigger { position: relative; }
+.notice-dot { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; background: #c13e42; border: 1px solid white; border-radius: 50%; }
+#notice-panel { inset: 4rem 1rem auto auto; margin: 0; padding: 1rem; width: min(23rem, calc(100vw - 2rem)); max-height: 70dvh; overflow-y: auto; color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 32px #153d3226; }
+.notice-heading, .help-tools, .help-composer { display: flex; align-items: center; gap: .5rem; }
+.notice-heading { justify-content: space-between; }
+.notice-heading h2 { font-size: 1.2rem; margin: 0; }
+.notice-all { display: block; margin-top: .65rem; font-weight: 650; }
+#notice-panel [data-notice-body] { padding-top: .65rem; }
+#notice-panel [data-notice-body] a { white-space: normal; overflow-wrap: anywhere; }
+.help-launcher { position: fixed; right: 1rem; bottom: 3.4rem; z-index: 8; border: 0; border-radius: 100px; background: var(--green-deep); color: white; display: flex; align-items: center; gap: .45rem; padding: .65rem .95rem; font-weight: 650; box-shadow: 0 3px 12px #183d2e26; }
+.help-launcher img { width: 18px; filter: brightness(0) invert(1); }
+.page-content { padding-bottom: 4.4rem; }
+#help-chat { inset: auto 1rem 3.2rem auto; margin: 0; width: min(25rem, calc(100vw - 2rem)); height: min(33rem, calc(100dvh - 5rem)); padding: 1rem; }
+#help-chat[open] { display: flex; flex-direction: column; }
+#help-chat .dialog-heading { margin-bottom: .6rem; }
+.help-tools button, .help-picks button { border: 1px solid var(--line); background: white; color: var(--green-deep); border-radius: .65rem; padding: .3rem .6rem; text-align: start; }
+.help-log { flex: 1; overflow-y: auto; min-height: 0; margin-block: .75rem; overflow-wrap: anywhere; }
+.help-answer, .help-question { padding: .75rem; margin: .5rem 0; border-radius: .8rem; }
+.help-answer { background: var(--paper); border: 1px solid var(--line); margin-right: 1rem; }
+.help-answer ol { padding-inline-start: 1.35rem; margin: .45rem 0; }
+.help-answer li + li { margin-top: .3rem; }
+.help-question { background: var(--mint); margin-left: 2rem; }
+.help-picks { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.help-composer input { flex: 1; min-width: 0; padding: .55rem; border: 1px solid var(--line); border-radius: .65rem; }
+@media print { .help-launcher, #help-chat, #notice-panel { display: none !important; } }
+
+.sidebar-links .tool-link img { width: 26px; height: 26px; padding: 5px; border-radius: 7px; opacity: 1; background: #e4f2eb; }
+.sidebar-links .tool-link + .tool-link img { background: #f6ecd9; }
+.sidebar-links .tool-link + .tool-link + .tool-link img { background: #e5eef8; }
+.sidebar-links a[aria-current] { box-shadow: inset 3px 0 var(--green); }

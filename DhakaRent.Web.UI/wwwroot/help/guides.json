@@ -1,0 +1,370 @@
+[
+  {
+    "id": "find",
+    "roles": ["all"],
+    "path": "Properties",
+    "title": {"en": "Find a rental", "bn": "বাসা খুঁজুন"},
+    "examples": ["search apartment by budget", "flats near Mirpur map", "mirpur e kom takay basa khujbo", "বাসা খুঁজতে চাই", "ম্যাপে বাসা দেখতে চাই"],
+    "steps": {"en": ["Open Search rentals in the header. Enter a neighborhood, budget or bedroom count and choose Search properties.", "Open a listing for photos, location, rent and availability. Use the map on Browse properties for listings with coordinates."], "bn": ["ওপরের Search rentals খুলে এলাকা, বাজেট বা বেডরুম বেছে Search properties চাপুন।", "বিজ্ঞাপন খুললে ছবি, ঠিকানা, ভাড়া ও খালি হওয়ার তারিখ দেখবেন। স্থানাঙ্ক দেওয়া বাসা ম্যাপেও দেখা যায়।"]}
+  },
+  {
+    "id": "register",
+    "roles": ["guest"],
+    "path": "Account/Register",
+    "title": {"en": "Create an account", "bn": "অ্যাকাউন্ট খুলুন"},
+    "examples": ["register sign up new account", "owner registration", "account khulbo kivabe", "নিবন্ধন রেজিস্ট্রেশন", "contact without login"],
+    "steps": {"en": ["Choose Register. Select Tenant to rent a home or Property Owner to list one.", "Enter your name, email and password. Review the registration terms and submit. Use Log in if you already registered."], "bn": ["Register খুলুন। বাসা ভাড়া নিতে Tenant অথবা বিজ্ঞাপন দিতে Property Owner বাছুন।", "নাম, ইমেইল ও পাসওয়ার্ড দিয়ে শর্ত পড়ে ফর্ম জমা দিন। আগে নিবন্ধন করলে Log in চাপুন।"]}
+  },
+  {
+    "id": "login",
+    "roles": ["guest"],
+    "path": "Account/Login",
+    "title": {"en": "Log in", "bn": "লগইন করুন"},
+    "examples": ["sign in login", "login korbo", "লগইন করতে চাই"],
+    "steps": {"en": ["Open Log in and enter your registered email and password.", "After signing in, open Dashboard in the menu for your role's workspace."], "bn": ["Log in খুলে নিবন্ধিত ইমেইল ও পাসওয়ার্ড দিন।", "লগইন করে মেনু থেকে Dashboard খুলুন।"]}
+  },
+  {
+    "id": "reset",
+    "roles": ["all"],
+    "path": "PasswordRecovery",
+    "title": {"en": "Reset a forgotten password", "bn": "পাসওয়ার্ড ফেরত পান"},
+    "examples": ["forgot password reset link", "password bhule gechi", "পাসওয়ার্ড ভুলে গেছি"],
+    "steps": {"en": ["Open Recover your account and enter your registered email.", "Choose Email reset link. Open the link in your inbox and set a new password. Check spam if needed."], "bn": ["Recover your account খুলে নিবন্ধিত ইমেইল দিন।", "Email reset link চাপুন। ইমেইলের লিংক খুলে নতুন পাসওয়ার্ড দিন। প্রয়োজনে স্প্যাম ফোল্ডার দেখুন।"]}
+  },
+  {
+    "id": "wishlist",
+    "roles": ["tenant"],
+    "path": "SavedProperty",
+    "title": {"en": "Save or remove a favorite", "bn": "পছন্দের বাসা সেভ করুন"},
+    "examples": ["wishlist heart favorites", "save apartment for later", "poconder basa save korbo wishlist", "পছন্দের বাসা সংরক্ষণ হার্ট"],
+    "steps": {"en": ["On Browse properties, press the heart on a listing. A filled heart marks a saved home.", "Open My wishlist in the sidebar to see saved listings. Press the heart again to remove one."], "bn": ["Browse properties-এ বাসার হার্ট চাপুন। ভরা হার্ট মানে বাসাটি সেভ হয়েছে।", "Sidebar-এর My wishlist খুলে সেভ করা বাসা দেখুন। বাদ দিতে আবার হার্ট চাপুন।"]}
+  },
+  {
+    "id": "estimate",
+    "roles": ["tenant"],
+    "path": "RentEstimate",
+    "title": {"en": "Estimate a fair monthly rent", "bn": "AI দিয়ে ভাড়া অনুমান করুন"},
+    "examples": ["ai rent estimator prediction fair price", "is the asking rent too high compare", "vara beshi naki kom ai estimate", "ভাড়া বেশি কিনা অনুমান", "is this home overpriced", "ai diye bashar vara koto janbo"],
+    "steps": {"en": ["Open AI rent estimator, or choose Compare rent with AI on a residential listing to prefill its details.", "Select the neighborhood, area in square feet, bedrooms and bathrooms. Press Estimate monthly rent to compare the prediction with the asking rent."], "bn": ["Sidebar-এর AI rent estimator খুলুন। বিজ্ঞাপনের তথ্য নিতে সেই বাসার Details থেকে Compare rent with AI চাপুন।", "এলাকা, আয়তন, বেডরুম ও বাথরুম দেখে Estimate monthly rent চাপুন। মডেলের অনুমানের সঙ্গে চাওয়া ভাড়া তুলনা করুন।"]}
+  },
+  {
+    "id": "apply",
+    "roles": ["tenant"],
+    "path": "Properties",
+    "title": {"en": "Apply to book a home", "bn": "বাসা বুকিংয়ের আবেদন করুন"},
+    "examples": ["book an apartment apply to rent", "reserve a flat booking application", "basa book korbo vara nibo", "বাসা বুক করতে চাই"],
+    "steps": {"en": ["Choose an available home on Browse properties and open Apply to book this home.", "Select the move-in date and number of residents. Check the estimate, accept the terms and submit for free.", "Open My applications, choose the home and owner, then open the booking to see the owner's response."], "bn": ["Browse properties থেকে খালি বাসা খুলে Apply to book this home চাপুন।", "ওঠার তারিখ ও সদস্যসংখ্যা দিন। হিসাব ও শর্ত দেখে বিনা খরচে আবেদন জমা দিন।", "My applications-এ বাসা ও Owner বেছে বুকিং খুললে উত্তর দেখবেন।"]}
+  },
+  {
+    "id": "view",
+    "roles": ["tenant"],
+    "path": "Properties",
+    "title": {"en": "Arrange a viewing", "bn": "বাসা দেখার সময় নিন"},
+    "examples": ["schedule visit appointment viewing request", "flat dekhte jabo kobe", "বাসা দেখতে চাই সময়"],
+    "steps": {"en": ["Open the home's details and choose Request Viewing. Enter a future time and submit.", "Open My applications and select the home. Open the viewing appointment to check the owner's reply or accept a proposed time."], "bn": ["বাসার Details-এ Request Viewing চাপুন। ভবিষ্যতের তারিখ ও সময় দিয়ে জমা দিন।", "My applications-এ বাসাটি বেছে viewing appointment খুলুন। Owner-এর উত্তর দেখুন বা প্রস্তাবিত সময় গ্রহণ করুন।"]}
+  },
+  {
+    "id": "contact",
+    "roles": ["tenant"],
+    "path": "Applications",
+    "title": {"en": "Contact the property owner", "bn": "মালিকের সঙ্গে যোগাযোগ করুন"},
+    "examples": ["contact landlord ask a question inquiry", "maliker sathe jogajog", "মালিককে প্রশ্ন করব", "talk to the owner directly"],
+    "steps": {"en": ["On a listing choose Contact Owner and submit your inquiry. If you have an active booking, open All activity for this home to ask the owner there.", "In My applications choose that home and owner. Open the inquiry or conversation for replies."], "bn": ["বিজ্ঞাপনে Contact Owner চেপে প্রশ্ন পাঠান। সক্রিয় বুকিং থাকলে All activity for this home থেকেও প্রশ্ন করা যায়।", "My applications-এ বাসা ও মালিক বেছে inquiry বা conversation খুলে উত্তর পড়ুন।"]}
+  },
+  {
+    "id": "messages",
+    "roles": ["tenant", "owner"],
+    "path": "Messaging",
+    "title": {"en": "Read and reply to messages", "bn": "মেসেজ পড়ুন ও উত্তর দিন"},
+    "examples": ["my conversations inbox messages chat reply", "message kothay dekhbo", "মেসেজ কোথায় পাব ইনবক্স"],
+    "steps": {"en": ["Open My conversations in the sidebar.", "Choose the home and other participant. Read the conversation and send your reply in the active thread."], "bn": ["Sidebar থেকে My conversations খুলুন।", "বাসা ও অপর পক্ষের নাম দেখে কথোপকথন খুলুন। সক্রিয় কথোপকথনে উত্তর পাঠান।"]}
+  },
+  {
+    "id": "movein",
+    "roles": ["tenant"],
+    "path": "Applications",
+    "title": {"en": "Pay the move-in amount", "bn": "ওঠার সময়ের টাকা দিন"},
+    "examples": ["booking payment how much advance first rent proration", "advance taka kivabe dibo", "অগ্রিম কত টাকা ভাড়া দেব"],
+    "steps": {"en": ["Open the approved booking in My applications. Check the owner review, advance, move-in rent, utilities and deadline.", "For new applications the first rent covers the days from arrival through month-end. One full month's advance covers final rent.", "Use the booking's SSLCOMMERZ button and check the receipt on return. If interrupted, use Check payment status before retrying."], "bn": ["My applications থেকে অনুমোদিত বুকিং খুলে মালিক যাচাই, অগ্রিম, প্রথম ভাড়া, ইউটিলিটি ও সময়সীমা দেখুন।", "নতুন আবেদনে ওঠার দিন থেকে মাসশেষ পর্যন্ত প্রথম ভাড়া হিসাব হয়। এক মাসের পূর্ণ অগ্রিম শেষ মাসের জন্য।", "বুকিংয়ের SSLCOMMERZ বোতামে পেমেন্ট করুন। ফিরে রসিদ দেখুন। মাঝপথে থামলে আগে Check payment status চাপুন।"]}
+  },
+  {
+    "id": "bills",
+    "roles": ["tenant"],
+    "path": "RentalDesk",
+    "title": {"en": "Pay monthly rent and get a receipt", "bn": "মাসিক ভাড়া ও রসিদ"},
+    "examples": ["pay monthly rent utility bill receipt overdue", "vara dibo monthly bill receipt kothay", "মাসিক ভাড়া পরিশোধ রসিদ", "ভাড়া কিভাবে দিবো", "মাসের ভাড়া কত বাকি", "rent due date when to pay"],
+    "steps": {"en": ["Open Bills and receipts. Find the home, invoice month, utilities and outstanding balance.", "For a live online lease, the next monthly bill appears from the 1st and is due by the 10th. Pay an open bill using its checkout.", "Open the payment history for the invoice and receipt. A manual lease shows payments recorded by the owner."], "bn": ["Bills and receipts খুলে বাসা, বিলের মাস, ইউটিলিটি ও বকেয়া দেখুন।", "লাইভ অনলাইন লিজে পরের মাসের বিল ১ তারিখ থেকে আসে, ১০ তারিখের মধ্যে দিতে হয়। বকেয়া বিলে checkout থেকে দিন।", "ইনভয়েস ও রসিদ পেতে payment history খুলুন। ম্যানুয়াল লিজে Owner-এর রেকর্ড করা পেমেন্ট দেখবেন।"]}
+  },
+  {
+    "id": "stays",
+    "roles": ["tenant"],
+    "path": "Tenant/RentalHistory",
+    "title": {"en": "See my current and past homes", "bn": "বর্তমান ও আগের বাসা দেখুন"},
+    "examples": ["my rental history which home landlord how long", "ami kon basay vara achi history", "আগের বাসার ইতিহাস মালিক"],
+    "steps": {"en": ["Open My home. Current home shows the building, unit, owner and move-in date.", "Scroll to Past homes for completed leases. Upcoming leases appear separately before handover."], "bn": ["My home খুলুন। Current home-এ বিল্ডিং, ইউনিট, মালিক ও ওঠার তারিখ পাবেন।", "শেষ হওয়া লিজ Past homes-এ দেখুন। চাবি পাওয়ার আগে নিশ্চিত লিজ Upcoming leases-এ দেখায়।"]}
+  },
+  {
+    "id": "departure",
+    "roles": ["tenant"],
+    "path": "RentalDesk",
+    "title": {"en": "Confirm departure and book my next home", "bn": "বাসা বদলের তারিখ নিশ্চিত করুন"},
+    "examples": ["move out change apartment another flat overlap", "basa charbo notun basa nibo", "বাসা বদলাব অন্য বাসা বুক"],
+    "steps": {"en": ["Ask the current owner to record your agreed end date. Open Bills and receipts and find the active lease.", "Check the date and choose Confirm move-out date. A new online booking may start the following day or later.", "The previous owner records actual move-out before the new key handover."], "bn": ["বর্তমান Owner-কে লিজের agreed end date দিতে বলুন। Bills and receipts-এ লিজটি খুলুন।", "তারিখ মিলিয়ে Confirm move-out date চাপুন। পরের দিন বা তার পরে নতুন বাসা বুক করা যায়।", "নতুন বাসার চাবি নেওয়ার আগে পুরোনো Owner প্রকৃত move-out রেকর্ড করবেন।"]}
+  },
+  {
+    "id": "handover",
+    "roles": ["tenant", "owner"],
+    "path": "Applications",
+    "title": {"en": "Confirm the key handover", "bn": "চাবি হস্তান্তর নিশ্চিত করুন"},
+    "examples": ["keys handover activate lease moved in", "chabi peyechi handover", "চাবি হস্তান্তর বাসায় উঠেছি"],
+    "steps": {"en": ["Open the verified booking after the owner confirms the lease.", "On or after the agreed move-in day, the owner confirms delivery and the tenant confirms receipt after the actual exchange. The live lease then becomes active."], "bn": ["Owner লিজ নিশ্চিত করার পর যাচাইকৃত বুকিং খুলুন।", "ওঠার দিন বা পরে বাস্তবে চাবি দেওয়া-নেওয়ার পর Owner ডেলিভারি ও Tenant প্রাপ্তি নিশ্চিত করুন। এরপর লাইভ লিজ সক্রিয় হয়।"]}
+  },
+  {
+    "id": "dispute",
+    "roles": ["tenant", "owner"],
+    "path": "Applications",
+    "title": {"en": "Cancel a booking or report a handover problem", "bn": "বুকিং বাতিল বা সমস্যা জানান"},
+    "examples": ["cancel reservation refund no keys dispute payment problem", "taka ferot chai chabi dey nai fraud", "টাকা ফেরত চাই চাবি দেয়নি প্রতারণা"],
+    "steps": {"en": ["Open the booking. Before payment use Close unpaid request and enter the reason.", "If a verified payment has a handover problem, use Report a payment or handover problem. Keep the payment reference.", "Check the booking history for the decision and completed refund reference. A dispute itself does not transfer money."], "bn": ["বুকিং খুলুন। পেমেন্টের আগে বাতিলে Close unpaid request চেপে কারণ লিখুন।", "যাচাইকৃত পেমেন্টের পরে চাবি নিয়ে সমস্যা হলে Report a payment or handover problem চাপুন। পেমেন্ট রেফারেন্স রাখুন।", "সিদ্ধান্ত ও ফেরতের রেফারেন্স বুকিংয়ের ইতিহাসে দেখুন। অভিযোগ জমা দিলেই টাকা ফেরত আসে না।"]}
+  },
+  {
+    "id": "repair",
+    "roles": ["tenant"],
+    "path": "RentalDesk",
+    "title": {"en": "Request a repair", "bn": "মেরামতের আবেদন করুন"},
+    "examples": ["maintenance repair leaking tap broken pipe", "kol noshto repair lagbe", "মেরামত পানির কল নষ্ট"],
+    "steps": {"en": ["Open Bills and receipts and find the active lease for the affected unit.", "Describe the problem under Request repair and submit. Check the lease or notifications for progress."], "bn": ["Bills and receipts-এ সংশ্লিষ্ট ইউনিটের সক্রিয় লিজ খুলুন।", "Request repair-এ সমস্যা লিখে জমা দিন। লিজ বা নোটিফিকেশনে অগ্রগতি দেখুন।"]}
+  },
+  {
+    "id": "inventory",
+    "roles": ["owner"],
+    "path": "Building",
+    "title": {"en": "Add a building, floor and unit", "bn": "বিল্ডিং, ফ্লোর ও ইউনিট যোগ করুন"},
+    "examples": ["add building floor flat inventory unit", "notun building floor unit khulbo", "নতুন বিল্ডিং ফ্লোর ইউনিট যোগ"],
+    "steps": {"en": ["Open Buildings and units and choose Add New Building. Enter the name, area and address.", "Open Manage Floors, add the floor, then open its rental units. Add a unit number and its size, rent and room details."], "bn": ["Buildings and units থেকে Add New Building চাপুন। নাম, এলাকা ও ঠিকানা দিন।", "Manage Floors খুলে ফ্লোর যোগ করুন। সেই ফ্লোরের rental units খুলে ইউনিট নম্বর, আয়তন, ভাড়া ও রুমের তথ্য দিন।"]}
+  },
+  {
+    "id": "listing",
+    "roles": ["owner"],
+    "path": "PropertyOwner/CreateProperty",
+    "title": {"en": "Publish a property listing", "bn": "বাসার বিজ্ঞাপন দিন"},
+    "examples": ["list apartment for rent upload photo video map latitude longitude", "basa vara dibo listing chobi video dibo", "বিজ্ঞাপন দেব ছবি ভিডিও ম্যাপ", "add my apartment to the website", "publish an ad for my empty flat", "vacant apartment advertise online"],
+    "steps": {"en": ["In Buildings and units, open a floor and choose List this unit beside a vacant unit. You can also use List a property in the sidebar.", "Enter the rent, address and availability. Add the location, photos or supported media, then submit for review.", "Check My listings on the dashboard for approval or requested changes. Edit an existing listing for the same unit."], "bn": ["Buildings and units-এ ফ্লোর খুলে খালি ইউনিটের List this unit চাপুন। Sidebar-এর List a property-ও ব্যবহার করা যায়।", "ভাড়া, ঠিকানা ও খালি হওয়ার তারিখ দিন। লোকেশন ও ছবি বা সমর্থিত মিডিয়া দিয়ে পর্যালোচনার জন্য জমা দিন।", "Dashboard-এর My listings-এ ফল দেখুন। একই ইউনিটের বিজ্ঞাপন থাকলে সেটি Edit করুন।"]}
+  },
+  {
+    "id": "approve",
+    "roles": ["owner"],
+    "path": "Applications",
+    "title": {"en": "Approve a rental application", "bn": "ভাড়ার আবেদন অনুমোদন করুন"},
+    "examples": ["approve tenant booking reserve confirm availability", "tenant er booking approve korbo", "ভাড়াটিয়ার বুকিং অনুমোদন"],
+    "steps": {"en": ["Open Rental applications. Select the home and tenant, then open the booking.", "Check availability and enter the utility quote. For a new live booking, complete your merchant setup and owner identity review first.", "Choose Confirm availability and request payment. The reservation has a 24-hour payment deadline."], "bn": ["Rental applications-এ বাসা ও Tenant বেছে বুকিং খুলুন।", "খালি আছে কিনা দেখে ইউটিলিটির অঙ্ক দিন। নতুন লাইভ বুকিংয়ে আগে merchant setup ও Owner-এর পরিচয় যাচাই সম্পন্ন করতে হবে।", "Confirm availability and request payment চাপুন। পেমেন্টের জন্য ২৪ ঘণ্টা সময় থাকে।"]}
+  },
+  {
+    "id": "sign",
+    "roles": ["owner"],
+    "path": "Applications",
+    "title": {"en": "Confirm a paid tenant's lease", "bn": "পেমেন্টের পরে লিজ নিশ্চিত করুন"},
+    "examples": ["confirm lease after payment tenant email prefilled", "advance deyar por lease dibo", "পেমেন্টের পর লিজ নিশ্চিত", "paid tenant lease agreement no email needed"],
+    "steps": {"en": ["Open Rental applications and select the paid booking.", "Review the prefilled tenant, building, unit and advance. Choose Confirm lease once.", "After key handover, use Tenants and leases to manage the agreement and bills."], "bn": ["Rental applications থেকে পেমেন্ট হওয়া বুকিং খুলুন।", "আগে থেকেই পূরণ করা Tenant, বিল্ডিং, ইউনিট ও অগ্রিম মিলিয়ে একবার Confirm lease চাপুন।", "চাবি হস্তান্তরের পরে Tenants and leases থেকে চুক্তি ও বিল দেখুন।"]}
+  },
+  {
+    "id": "manual",
+    "roles": ["owner"],
+    "path": "RentalDesk",
+    "title": {"en": "Record an existing tenant manually", "bn": "আগের ভাড়াটিয়ার লিজ লিখুন"},
+    "examples": ["manual lease existing tenant offline rent registered email", "manual tenant lease khulbo", "ম্যানুয়াল লিজ পুরোনো ভাড়াটিয়া"],
+    "steps": {"en": ["Open Tenants and leases and expand Start a lease for an offline tenancy.", "Choose a vacant unit. Enter the registered tenant email, start date, rent, deposit and due day. Select Start lease.", "For a paid online booking, use Confirm lease on that booking instead."], "bn": ["অফলাইনের ভাড়াটিয়ার জন্য Tenants and leases খুলে Start a lease চাপুন।", "খালি ইউনিট, নিবন্ধিত Tenant-এর ইমেইল, তারিখ, ভাড়া, জামানত ও বিলের দিন দিয়ে Start lease চাপুন।", "অনলাইন বুকিংয়ে পেমেন্ট হয়ে থাকলে সেই বুকিংয়ের Confirm lease চাপুন।"]}
+  },
+  {
+    "id": "reports",
+    "roles": ["owner"],
+    "path": "RentStatements",
+    "title": {"en": "Download a rent statement", "bn": "ভাড়ার PDF রিপোর্ট নিন"},
+    "examples": ["monthly yearly pdf rent report tenant history print", "mashik hiseb report pdf download", "মাসিক বার্ষিক হিসাব পিডিএফ রিপোর্ট", "who paid the rent this month", "kon mashe ke koto taka dise rent report", "ভাড়ার হিসাব দেখব"],
+    "steps": {"en": ["Open Rent and reports. Select the building, unit or tenant and the month, date range or year.", "Run the search. Check the itemized charges and payments, then use the report's PDF or print option.", "For all recorded periods of one unit, choose Rent history beside that unit."], "bn": ["Rent and reports খুলে বিল্ডিং, ইউনিট বা Tenant এবং মাস, সময়সীমা বা বছর বাছুন।", "সার্চ করে ভাড়া, চার্জ ও পেমেন্ট মিলিয়ে PDF বা print বেছে নিন।", "এক ইউনিটের সব সময়ের হিসাব পেতে ইউনিটের পাশে Rent history চাপুন।"]}
+  },
+  {
+    "id": "merchant",
+    "roles": ["owner"],
+    "path": "RentalMerchant",
+    "title": {"en": "Set up rental payment collection", "bn": "ভাড়া নেওয়ার merchant account চালু করুন"},
+    "examples": ["sslcommerz owner merchant store id payment account live credentials sandbox", "merchant account set korbo", "মার্চেন্ট অ্যাকাউন্ট স্টোর আইডি"],
+    "steps": {"en": ["Open Rent and reports, expand Building accounting tools and choose Rental payment account.", "In live mode, enter the credentials issued for your approved rental merchant account on that page only. The admin records the owner identity review.", "Sandbox uses the demo store. A sandbox receipt records a test and creates no live tenancy."], "bn": ["Rent and reports-এ Building accounting tools খুলে Rental payment account বাছুন।", "লাইভ মোডে আপনার অনুমোদিত rental merchant account-এর তথ্য শুধু ওই পেজে দিন। Admin পরিচয় যাচাই রেকর্ড করবেন।", "Sandbox ডেমো স্টোর ব্যবহার করে। পরীক্ষামূলক রসিদে লাইভ লিজ তৈরি হয় না।"]}
+  },
+  {
+    "id": "plan",
+    "roles": ["owner"],
+    "path": "Subscriptions",
+    "title": {"en": "Start or renew the accounting plan", "bn": "হিসাবের প্ল্যান চালু বা নবায়ন করুন"},
+    "examples": ["owner subscription fee 199 taka accounting trial renewal coverage", "plan kinbo subscription renew korbo", "সাবস্ক্রিপশন প্ল্যান নবায়ন"],
+    "steps": {"en": ["Open Accounting plan and check your current coverage.", "The one-time trial lasts 30 days. A confirmed ৳199 renewal adds 30 days. Follow the payment method shown and keep the reference.", "Use Check payment status and the subscription report to see verified payment and coverage dates."], "bn": ["Accounting plan খুলে বর্তমান মেয়াদ দেখুন।", "একবার ৩০ দিনের trial নেওয়া যায়। ৳১৯৯-এর পেমেন্ট নিশ্চিত হলে ৩০ দিনের মেয়াদ যোগ হয়। দেখানো পদ্ধতিতে পেমেন্ট করে রেফারেন্স রাখুন।", "Check payment status ও subscription report থেকে পেমেন্ট এবং মেয়াদ দেখুন।"]}
+  },
+  {
+    "id": "portfolio",
+    "roles": ["owner"],
+    "path": "Portfolio",
+    "title": {"en": "Manage building expenses and access", "bn": "বিল্ডিংয়ের ব্যয় ও দায়িত্ব বণ্টন"},
+    "examples": ["building portfolio shared expense staff permissions accounts allocate", "building khoroch vag staff access", "বিল্ডিং খরচ ভাগ কর্মীর অনুমতি"],
+    "steps": {"en": ["Open Building portfolio and choose the building.", "Use Add building expense to record a cost. For an eligible expense, choose Share an expense equally across leases before invoicing.", "Use Manage building access to grant or revoke the available staff permissions."], "bn": ["Building portfolio-তে বিল্ডিং বাছুন।", "Add building expense-এ ব্যয় লিখুন। প্রযোজ্য ব্যয় ইনভয়েসের আগে Share an expense equally across leases থেকে ভাগ করুন।", "Manage building access-এ কর্মীর অনুমতি দিন বা প্রত্যাহার করুন।"]}
+  },
+  {
+    "id": "utilities",
+    "roles": ["owner"],
+    "path": "RentalDesk",
+    "title": {"en": "Issue an invoice with utilities", "bn": "ইউটিলিটিসহ বিল তৈরি করুন"},
+    "examples": ["water gas service charge meter bill monthly utilities invoice", "pani gas current bill jog korbo", "পানি গ্যাস বিদ্যুৎ বিল যোগ"],
+    "steps": {"en": ["Open Tenants and leases and find the unit.", "Expand the monthly invoice or utilities form. Select the billing month and enter the utility amounts or meter readings.", "Review the charges before the tenant starts checkout. Use Record a received payment for an eligible manual payment."], "bn": ["Tenants and leases-এ ইউনিট খুঁজুন।", "মাসিক invoice বা utilities ফর্ম খুলে বিলের মাস, চার্জ বা মিটারের রিডিং দিন।", "Tenant checkout শুরুর আগে চার্জ মিলিয়ে নিন। হাতে পাওয়া টাকা প্রযোজ্য হলে Record a received payment-এ লিখুন।"]}
+  },
+  {
+    "id": "endlease",
+    "roles": ["owner"],
+    "path": "RentalDesk",
+    "title": {"en": "End a lease and apply final rent", "bn": "লিজ শেষ ও অগ্রিম সমন্বয় করুন"},
+    "examples": ["owner move out apply final rent advance release unit refund deposit", "tenant basa charbe advance somonnoy", "শেষ মাসের অগ্রিম সমন্বয়"],
+    "steps": {"en": ["Under Tenants and leases open the agreement. Record the agreed end date so the tenant can confirm departure.", "In the final month apply the unused final rent advance. Check any remaining utilities.", "After physical move-out, choose Record move-out. Return any unused balance through the payment channel and record its reference."], "bn": ["Tenants and leases থেকে চুক্তির শেষ তারিখ লিখুন। Tenant সেটি নিশ্চিত করতে পারবেন।", "শেষ মাসে অব্যবহৃত advance ভাড়ার সঙ্গে সমন্বয় করুন। ইউটিলিটি বকেয়া দেখুন।", "বাসা ছাড়ার পরে Record move-out চাপুন। ফেরতযোগ্য টাকা পেমেন্ট মাধ্যমে ফেরত দিয়ে রেফারেন্স লিখুন।"]}
+  },
+  {
+    "id": "review",
+    "roles": ["admin"],
+    "path": "Admin/PendingProperties",
+    "title": {"en": "Review a listing", "bn": "বিজ্ঞাপন পর্যালোচনা করুন"},
+    "examples": ["admin approve rejected pending listing review property", "listing approve korbo admin", "বিজ্ঞাপন অনুমোদন প্রত্যাখ্যান"],
+    "steps": {"en": ["Open Review listings and select a pending property.", "Check the owner, unit details, location, photos and rent. Approve the listing or reject it with the reason."], "bn": ["Review listings-এ অপেক্ষমাণ বিজ্ঞাপন খুলুন।", "মালিক, ইউনিট, ঠিকানা, ছবি ও ভাড়া যাচাই করুন। অনুমোদন দিন অথবা কারণ লিখে প্রত্যাখ্যান করুন।"]}
+  },
+  {
+    "id": "verify",
+    "roles": ["admin"],
+    "path": "AccountReview",
+    "title": {"en": "Verify an owner's identity", "bn": "মালিকের পরিচয় যাচাই করুন"},
+    "examples": ["admin verify property owner identity pending live payment", "maliker porichoy verify korbo", "মালিক যাচাই পেমেন্ট চালু"],
+    "steps": {"en": ["Open Reports and accounts and choose Owners awaiting identity review.", "Open the owner's account. After checking their identity, enter a short review note without personal ID numbers and choose Confirm identity reviewed."], "bn": ["Reports and accounts থেকে Owners awaiting identity review চাপুন।", "মালিকের অ্যাকাউন্ট খুলে পরিচয় যাচাই করুন। ব্যক্তিগত আইডি নম্বর ছাড়া সংক্ষিপ্ত নোট দিয়ে Confirm identity reviewed চাপুন।"]}
+  },
+  {
+    "id": "moderate",
+    "roles": ["admin"],
+    "path": "AccountReview",
+    "title": {"en": "Review or suspend an account", "bn": "অ্যাকাউন্ট পর্যালোচনা বা স্থগিত করুন"},
+    "examples": ["block ban suspend fraud tenant restore history", "account ban block korbo fraud", "প্রতারণা অ্যাকাউন্ট ব্লক"],
+    "steps": {"en": ["Open Reports and accounts and find the account by name or email.", "Check its bookings, leases and reports. Record a reason before suspending or restoring access."], "bn": ["Reports and accounts-এ নাম বা ইমেইল দিয়ে অ্যাকাউন্ট খুঁজুন।", "বুকিং, লিজ ও অভিযোগ মিলিয়ে দেখুন। অ্যাকাউন্ট স্থগিত বা চালু করার আগে কারণ লিখুন।"]}
+  },
+  {
+    "id": "complaints",
+    "roles": ["admin"],
+    "path": "ListingReports",
+    "title": {"en": "Resolve a listing complaint", "bn": "বিজ্ঞাপনের অভিযোগ নিষ্পত্তি করুন"},
+    "examples": ["listing complaint reported fake advertisement resolve dismiss", "listing report complaint dekhbo", "ভুয়া বিজ্ঞাপন অভিযোগ নিষ্পত্তি"],
+    "steps": {"en": ["Open Listing complaints and review the report and linked listing.", "Record your remarks. Mark the report resolved or dismiss it according to the review."], "bn": ["Listing complaints খুলে রিপোর্ট ও সংশ্লিষ্ট বিজ্ঞাপন দেখুন।", "মন্তব্য লিখুন। পর্যালোচনার ফল অনুযায়ী resolved বা dismissed বাছুন।"]}
+  },
+  {
+    "id": "issues",
+    "roles": ["admin"],
+    "path": "Bookings",
+    "title": {"en": "Review booking payment issues", "bn": "বুকিং পেমেন্টের সমস্যা দেখুন"},
+    "examples": ["admin payment issue risk flagged refund due dispute queue", "payment dispute check admin", "পেমেন্ট ঝামেলা বিরোধ রিফান্ড"],
+    "steps": {"en": ["Open Booking payment issues. Select the flagged booking and check the reference, status and history.", "Use the available status or settlement action. Record a completed refund reference only after the money has been returned."], "bn": ["Booking payment issues থেকে চিহ্নিত বুকিং খুলে রেফারেন্স, অবস্থা ও ইতিহাস যাচাই করুন।", "প্রযোজ্য status বা settlement অপশন বাছুন। টাকা ফেরত দেওয়ার পরেই completed refund-এর রেফারেন্স লিখুন।"]}
+  },
+  {
+    "id": "income",
+    "roles": ["admin"],
+    "path": "Subscriptions",
+    "title": {"en": "Reconcile platform income", "bn": "প্ল্যাটফর্মের আয় মিলিয়ে দেখুন"},
+    "examples": ["subscription payments platform revenue income merchant bkash confirm", "website income admin hiseb", "প্ল্যাটফর্মের আয় সাবস্ক্রিপশন পেমেন্ট"],
+    "steps": {"en": ["Open Platform income and find the subscription by owner or transaction ID.", "Check the provider status or verify a manual merchant reference before confirming it.", "Open the subscription report for period totals, coverage and PDF export. Tenant rent belongs to the owner's rental accounts."], "bn": ["Platform income-এ মালিক বা transaction ID দিয়ে subscription খুঁজুন।", "গেটওয়ে status দেখুন বা ম্যানুয়াল merchant reference যাচাই করে নিশ্চিত করুন।", "নির্দিষ্ট সময়ের আয়, মেয়াদ ও PDF পেতে subscription report খুলুন। বাসাভাড়া Owner-এর হিসাবে যায়।"]}
+  },
+  {
+    "id": "directory",
+    "roles": ["admin"],
+    "path": "CommunicationOverview",
+    "title": {"en": "Look up listing contacts", "bn": "বিজ্ঞাপনের যোগাযোগের ইতিহাস দেখুন"},
+    "examples": ["who contacted whom admin communication directory contacts", "kar sathe kar jogajog history", "কার সঙ্গে কার যোগাযোগ"],
+    "steps": {"en": ["Open Listing contacts. Choose conversations, inquiries or viewings.", "Check the listing, participants and activity date. Message text is available to the conversation participants."], "bn": ["Listing contacts খুলে conversations, inquiries বা viewings বাছুন।", "বিজ্ঞাপন, অংশগ্রহণকারীর নাম ও তারিখ দেখুন। ব্যক্তিগত মেসেজ সংশ্লিষ্ট পক্ষের কথোপকথনে থাকে।"]}
+  },
+  {
+    "id": "documents",
+    "roles": ["tenant", "owner", "admin"],
+    "path": "Documents",
+    "title": {"en": "Find private documents", "bn": "ব্যক্তিগত নথি খুঁজুন"},
+    "examples": ["lease agreement pdf upload document private review", "chukti kagoj pdf upload", "চুক্তির কাগজপত্র নথি"],
+    "steps": {"en": ["Open Private documents or the documents link on your lease. Admins use Document reviews.", "Select the relevant lease or document. Use the upload, download or review controls offered to your role and check the displayed retention period."], "bn": ["লিজের documents লিংক বা Private documents খুলুন। Admin হলে Document reviews চাপুন।", "সংশ্লিষ্ট লিজ বা নথি বাছুন। আপনার রোলে দেখানো upload, download বা review অপশন ব্যবহার করুন ও সংরক্ষণের মেয়াদ দেখুন।"]}
+  },
+  {
+    "id": "notifications",
+    "roles": ["tenant", "owner", "admin"],
+    "path": "Notifications",
+    "title": {"en": "Check my notifications", "bn": "নোটিফিকেশন দেখুন"},
+    "examples": ["bell unread notifications updates mark as read", "notification update koi pabo", "ঘণ্টা নোটিফিকেশন আপডেট"],
+    "steps": {"en": ["Click the bell in the header. A dot indicates unread activity.", "Select an update to open its record, or choose All notifications for older items. Mark all as read clears the unread indicator."], "bn": ["ওপরের ঘণ্টা চাপুন। ডট থাকলে নতুন আপডেট আছে।", "আপডেট চাপলে সংশ্লিষ্ট পেজ খুলবে। আগেরগুলো দেখতে All notifications, আর পড়া হিসেবে রাখতে Mark all as read চাপুন।"]}
+  },
+  {
+    "id": "reportlisting",
+    "roles": ["tenant", "owner", "admin"],
+    "path": "Properties",
+    "title": {"en": "Report a suspicious listing", "bn": "সন্দেহজনক বিজ্ঞাপনের রিপোর্ট করুন"},
+    "examples": ["report fake property scam listing", "vua basa report korbo", "ভুয়া বাসার অভিযোগ করব"],
+    "steps": {"en": ["Open the listing details while signed in.", "Expand Report this listing, enter the reason and description, and send it for admin review."], "bn": ["লগইন করে বিজ্ঞাপনের Details খুলুন।", "Report this listing খুলে কারণ ও বিবরণ লিখে Admin-এর কাছে পাঠান।"]}
+  },
+  {
+    "id": "sandbox",
+    "roles": ["tenant", "owner"],
+    "path": "Applications",
+    "title": {"en": "Understand a sandbox payment", "bn": "স্যান্ডবক্স পেমেন্ট বুঝুন"},
+    "examples": ["sandbox test payment no lease coverage demo", "sandbox e lease holo na keno", "স্যান্ডবক্স টেস্ট পেমেন্ট লাইভ লিজ"],
+    "steps": {"en": ["Open the booking receipt and check whether it says Sandbox.", "Sandbox simulates checkout and handover. A real lease and monthly rent ledger follow verified live payment, owner lease confirmation and handover."], "bn": ["বুকিংয়ের রসিদে Sandbox লেখা আছে কিনা দেখুন।", "Sandbox-এ checkout ও handover পরীক্ষা হয়। যাচাইকৃত লাইভ পেমেন্ট, Owner-এর লিজ নিশ্চিতকরণ ও চাবি হস্তান্তরের পর প্রকৃত লিজ ও মাসিক হিসাব চালু হয়।"]}
+  },
+  {
+    "id": "ownerreply",
+    "roles": ["owner"],
+    "path": "Applications",
+    "title": {"en": "Answer an inquiry or viewing request", "bn": "প্রশ্ন বা ভিজিটের উত্তর দিন"},
+    "examples": ["reply tenant accept viewing appointment reschedule", "tenant er visit request reply dibo", "ভিজিটের সময় পরিবর্তন উত্তর"],
+    "steps": {"en": ["Open Rental applications, then select the home and tenant.", "Open the viewing appointment to accept, propose another time or reject. Open the inquiry to send the first reply and continue in My conversations."], "bn": ["Rental applications-এ বাসা ও Tenant বাছুন।", "Viewing appointment খুলে সময় গ্রহণ, পরিবর্তনের প্রস্তাব বা প্রত্যাখ্যান করুন। Inquiry-তে প্রথম উত্তর দিন, পরে My conversations-এ কথা চালান।"]}
+  },
+  {
+    "id": "maintain",
+    "roles": ["owner"],
+    "path": "RentalDesk",
+    "title": {"en": "Manage a repair request", "bn": "মেরামতের কাজ দেখুন"},
+    "examples": ["complete repair request maintenance expense", "repair complete korbo khoroch", "মেরামত শেষ খরচ"],
+    "steps": {"en": ["In Tenants and leases open the unit with the repair ticket.", "Check the tenant's description and record completion and cost when the repair is done. Building portfolio also supports assigning repair access."], "bn": ["Tenants and leases-এ টিকিটের ইউনিট খুলুন।", "Tenant-এর বিবরণ দেখে কাজ শেষে completion ও খরচ লিখুন। Building portfolio থেকে মেরামতের দায়িত্বও দেওয়া যায়।"]}
+  },
+  {
+    "id": "accountsexport",
+    "roles": ["owner"],
+    "path": "BuildingAccounts",
+    "title": {"en": "Export building accounts", "bn": "বিল্ডিংয়ের হিসাব এক্সপোর্ট"},
+    "examples": ["export building csv accounts expenses download", "building csv file hiseb lagbe", "বিল্ডিং হিসাব সিএসভি"],
+    "steps": {"en": ["Open Rent and reports and expand Building accounting tools. Choose Shared expenses and building accounts.", "Find the building and download its leases, rent and expenses CSV."], "bn": ["Rent and reports থেকে Building accounting tools খুলে Shared expenses and building accounts চাপুন।", "বিল্ডিং বেছে লিজ, ভাড়া ও খরচের CSV নামান।"]}
+  },
+  {
+    "id": "overview",
+    "roles": ["all"],
+    "path": "Properties",
+    "title": {"en": "How DhakaRent works", "bn": "DhakaRent কীভাবে কাজ করে"},
+    "examples": ["what does this website do", "how does this project work roles features modules", "ei website diye ki hoy", "পুরো সিস্টেম কীভাবে কাজ করে"],
+    "steps": {"en": ["Browse reviewed homes as a guest. A registered tenant can contact an owner, request a visit and apply for a home.", "The owner lists a vacant unit and responds to applications. After verified live payment the owner confirms the lease, then both sides confirm handover.", "Admins review listings, owner identities, complaints and payment issues. Ask about any of these steps for the exact menu."], "bn": ["Guest হিসেবে বাসা দেখুন। নিবন্ধিত Tenant মালিককে প্রশ্ন, ভিজিটের আবেদন ও বাসা বুক করতে পারেন।", "Owner খালি ইউনিটের বিজ্ঞাপন দেন ও আবেদনের উত্তর দেন। লাইভ পেমেন্ট যাচাই হলে লিজ নিশ্চিত করেন, এরপর দুই পক্ষ চাবি হস্তান্তর নিশ্চিত করেন।", "Admin বিজ্ঞাপন, মালিকের পরিচয়, অভিযোগ ও পেমেন্টের সমস্যা দেখেন। নির্দিষ্ট ধাপ জানতে সেই কাজটি লিখুন।"]}
+  },
+  {
+    "id": "owneridentity",
+    "roles": ["owner"],
+    "path": "Applications",
+    "title": {"en": "Why live rental checkout is waiting", "bn": "লাইভ পেমেন্ট কেন অপেক্ষায়"},
+    "examples": ["cannot request live payment owner verification pending", "tenant cannot pay me before identity review", "owner verify hoyni taka nite parchi na", "লাইভ পেমেন্ট চালু হচ্ছে না পরিচয় যাচাই"],
+    "steps": {"en": ["Open the booking in Rental applications. Read its current status and the message beside the payment request.", "If identity review is pending, an admin must check your identity under Reports and accounts. Check your rental merchant setup under Rent and reports.", "After the review and merchant setup, reopen an eligible application and confirm availability with the quote."], "bn": ["Rental applications থেকে বুকিং খুলে অবস্থা ও পেমেন্টের পাশে বার্তাটি দেখুন।", "পরিচয় যাচাই অপেক্ষমাণ হলে Admin Reports and accounts-এ যাচাই করবেন। Rent and reports-এ নিজের rental merchant setup দেখুন।", "যাচাই ও সেটআপ শেষে যোগ্য আবেদন খুলে খরচসহ availability নিশ্চিত করুন।"]}
+  },
+  {
+    "id": "track",
+    "roles": ["tenant", "owner"],
+    "path": "Applications",
+    "title": {"en": "Check an interrupted booking payment", "bn": "আটকে যাওয়া পেমেন্টের অবস্থা দেখুন"},
+    "examples": ["charged but payment pending check transaction status", "taka keteche payment pending ki korbo", "টাকা কেটেছে পেমেন্ট পেন্ডিং"],
+    "steps": {"en": ["Open the same booking using the property and participant in Applications. Keep the original reference.", "Use Check payment status for move-in checkout or Check transaction beside the monthly collection. Refresh the booking and look for a verified receipt.", "If the payment is flagged or unresolved, keep the reference for review before starting a new payment."], "bn": ["Applications-এ একই বাসা ও ব্যক্তির বুকিং খুলুন। মূল রেফারেন্সটি রাখুন।", "ওঠার পেমেন্টে Check payment status বা মাসিক পেমেন্টের পাশে Check transaction চাপুন। বুকিংয়ে যাচাইকৃত রসিদ দেখুন।", "পেমেন্ট ঝুলে থাকলে নতুন করে টাকা দেওয়ার আগে মূল রেফারেন্সসহ যাচাই করুন।"]}
+  },
+  {
+    "id": "replyticket",
+    "roles": ["tenant", "owner"],
+    "path": "Applications",
+    "title": {"en": "Find an application update", "bn": "আবেদনের অগ্রগতি দেখুন"},
+    "examples": ["where are all my applications booking status visit conversation timeline", "application update kothay owner reply dise ki", "আমার আবেদনের উত্তর কই"],
+    "steps": {"en": ["Open My applications as Tenant or Rental applications as Owner. Select the correct home and person.", "Read the timeline for messages, visits and the booking status. Select an item for its available actions."], "bn": ["Tenant হলে My applications, Owner হলে Rental applications খুলুন। বাসা ও অপর পক্ষের নাম বাছুন।", "সেই বাসার মেসেজ, ভিজিট ও বুকিংয়ের অবস্থা দেখুন। প্রয়োজনীয় কাজ করতে সংশ্লিষ্ট আইটেম চাপুন।"]}
+  }
+]

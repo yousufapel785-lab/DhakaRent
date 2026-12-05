@@ -40,7 +40,12 @@
             <div class="account-links">
                 @if (signedIn)
                 {
-                    <a asp-controller="Notifications" asp-action="Index" class="icon-btn" aria-label="Notifications" title="Notifications"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 8-2 10h16c0-2-2-3-2-10ZM10 21a2 2 0 0 0 4 0"/></svg></a>
+                    <button type="button" class="icon-btn notice-trigger" popovertarget="notice-panel" aria-label="Notifications" title="Notifications" data-notice-url="@Url.Action("Preview", "Notifications")"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 8-2 10h16c0-2-2-3-2-10ZM10 21a2 2 0 0 0 4 0"/></svg><span class="notice-dot" hidden></span></button>
+                    <section id="notice-panel" popover="auto" aria-label="Recent notifications">
+                        <div class="notice-heading"><h2>Notifications</h2><button type="button" class="btn-close" aria-label="Close notifications" popovertarget="notice-panel" popovertargetaction="hide"></button></div>
+                        <div data-notice-body aria-live="polite">Loading updates…</div>
+                        <a class="notice-all" asp-controller="Notifications" asp-action="Index">All notifications</a>
+                    </section>
                     <span class="account-name">@User.Identity?.Name</span>
                     <form asp-controller="Account" asp-action="Logout" method="post"><button class="btn btn-outline-secondary">Log out</button></form>
                 }
@@ -66,6 +71,7 @@
         <span class="footer-place">Dhaka, Bangladesh</span>
         <a asp-controller="Home" asp-action="Privacy">Privacy</a>
     </div></footer>
+    <partial name="_HelpChat" />
     @await Html.PartialAsync("_RentalSearch", search ?? new PublicPropertySearchViewModel(), searchData)
     @if (!signedIn)
     {
@@ -77,6 +83,7 @@
     }
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script type="module" src="~/js/help-chat.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @if (actionHasMap())
     {
