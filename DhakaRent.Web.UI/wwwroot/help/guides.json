@@ -13,7 +13,7 @@
     "path": "Account/Register",
     "title": {"en": "Create an account", "bn": "অ্যাকাউন্ট খুলুন"},
     "examples": ["register sign up new account", "owner registration", "account khulbo kivabe", "নিবন্ধন রেজিস্ট্রেশন", "contact without login"],
-    "steps": {"en": ["Choose Register. Select Tenant to rent a home or Property Owner to list one.", "Enter your name, email and password. Review the registration terms and submit. Use Log in if you already registered."], "bn": ["Register খুলুন। বাসা ভাড়া নিতে Tenant অথবা বিজ্ঞাপন দিতে Property Owner বাছুন।", "নাম, ইমেইল ও পাসওয়ার্ড দিয়ে শর্ত পড়ে ফর্ম জমা দিন। আগে নিবন্ধন করলে Log in চাপুন।"]}
+    "steps": {"en": ["Choose Register. Select Tenant to rent a home or Property Owner to list one.", "Enter your name, email, mobile number and password. Review the registration terms and submit. Use Log in if you already registered."], "bn": ["Register খুলুন। বাসা ভাড়া নিতে Tenant অথবা বিজ্ঞাপন দিতে Property Owner বাছুন।", "নাম, ইমেইল, মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে শর্ত পড়ে ফর্ম জমা দিন। আগে নিবন্ধন করলে Log in চাপুন।"]}
   },
   {
     "id": "login",
