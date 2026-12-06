@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using DhakaRent.DataAccess.Context;
 using DhakaRent.Entities.Models;
 using DhakaRent.Web.UI.ViewModels;
+using DhakaRent.Web.UI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,8 +13,9 @@ namespace DhakaRent.Web.UI.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Authorize(Roles = "Admin,PropertyOwner"), AutoValidateAntiforgeryToken]
-public class SubscriptionsController(ApplicationDbContext db) : Controller
+public class SubscriptionsController(ApplicationDbContext db, TimeProvider? clock = null) : Controller
 {
+    private DateTime UtcNow => (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
     [HttpGet]
@@ -26,7 +28,7 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
         var recipient = await db.Set<BillingRecipient>().AsNoTracking().OrderByDescending(r => r.Id).FirstOrDefaultAsync();
         var payments = db.Set<AccountingPayment>().AsNoTracking().Where(p => admin || p.OwnerId == Actor);
         var waiting = await payments.CountAsync(p => p.Status == PaymentReview.Pending);
-        var today = OwnerSubscription.Today;
+        var today = DateOnly.FromDateTime(UtcNow.AddHours(6));
         var monthUtc = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-6);
         var nextMonthUtc = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1).AddHours(-6);
         var totals = admin ? await payments.Where(p => p.Status == PaymentReview.Approved)
@@ -48,13 +50,14 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
             orderby m.Month descending, m.Id descending
             select new PreviousInvoice(u.Email, m.Month, m.Plan, m.Fee, m.ConfirmedUtc, m.Reference)).ToListAsync() : [];
         return View(new RentAccountingPage(access, recipient, waiting > 0, rows.Take(pageSize).ToList(),
-            page, rows.Count > pageSize, search, waiting, totals?.All ?? 0, totals?.ThisMonth ?? 0, previous));
+            page, rows.Count > pageSize, search, waiting, totals?.All ?? 0, totals?.ThisMonth ?? 0, previous) { Renewal = admin ? null : await MonthlyRenewal.ForAsync(db, Actor, today) });
     }
 
     [HttpGet]
     public async Task<IActionResult> Report(string? fromMonth, string? toMonth, string? search)
     {
-        fromMonth ??= OwnerSubscription.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var today = DateOnly.FromDateTime(UtcNow.AddHours(6));
+        fromMonth ??= today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         toMonth ??= fromMonth;
         var format = CultureInfo.InvariantCulture;
         if (!DateOnly.TryParseExact(fromMonth + "-01", "yyyy-MM-dd", format, DateTimeStyles.None, out var first) ||
@@ -96,7 +99,9 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
                             join plan in db.Set<OwnerSubscription>() on u.Id equals plan.OwnerId into plans
                             from plan in plans.DefaultIfEmpty()
                             orderby u.FullName, u.Id
-                            select new OwnerCoverage(u.FullName, u.Email, plan.AccessFrom, plan.AccessThrough)).ToListAsync();
+                            select new OwnerCoverage(u.FullName, u.Email,
+                                plan.PreviousFrom <= today && plan.PreviousThrough >= today ? plan.PreviousFrom : plan.AccessFrom,
+                                plan.PreviousFrom <= today && plan.PreviousThrough >= today ? plan.PreviousThrough : plan.AccessThrough)).ToListAsync();
         return View(new SubscriptionReport(fromMonth, toMonth, search,
             rows.OrderByDescending(r => r.ActivityDhaka).ThenBy(r => r.Reference).ToList()) { Owners = owners });
     }
@@ -118,26 +123,64 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
     {
         var plan = await db.AccountingPlanForAsync(Actor);
         if (plan.TrialThrough.HasValue) return Message("Your one-time trial has already been used.");
-        plan.Extend(OwnerSubscription.Today);
+        if (plan.AccessThrough.HasValue) return Message("The free trial is available before your first paid plan.");
+        plan.Extend(DateOnly.FromDateTime(UtcNow.AddHours(6)));
         plan.TrialThrough = plan.AccessThrough;
         return await Save($"Your free trial is valid through {plan.AccessThrough:dd MMM yyyy}.");
     }
 
     [HttpPost, Authorize(Roles = "PropertyOwner")]
-    public async Task<IActionResult> Submit(int recipientId, string transactionId)
+    public async Task<IActionResult> StartManual(int recipientId, DateOnly renewalMonth)
+    {
+        var now = UtcNow;
+        var offer = await MonthlyRenewal.ForAsync(db, Actor, DateOnly.FromDateTime(now.AddHours(6)));
+        if (!offer.CanPay || offer.Month != renewalMonth) return Message(offer.Message + " Refresh the plan to continue.", true);
+        var currentRecipient = await db.Set<BillingRecipient>().OrderByDescending(r => r.Id).Select(r => (int?)r.Id).FirstOrDefaultAsync();
+        if (recipientId != currentRecipient) return Message("Refresh to see the current merchant details.", true);
+        db.Add(new AccountingPayment { OwnerId = Actor, TransactionId = "BK" + Guid.NewGuid().ToString("N")[..26],
+            Status = PaymentReview.Checkout, RecipientId = recipientId, RenewalMonth = offer.Month, SubmittedUtc = now });
+        return await Save("bKash payment opened. See the merchant instructions in Payment history.");
+    }
+
+    [HttpPost, Authorize(Roles = "PropertyOwner")]
+    public async Task<IActionResult> CancelManual(int id)
+    {
+        var payment = await db.Set<AccountingPayment>().SingleOrDefaultAsync(p => p.Id == id && p.OwnerId == Actor &&
+            p.GatewaySandbox == null && p.Status == PaymentReview.Checkout);
+        if (payment == null) return Message("This payment is already closed or submitted.", true);
+        payment.Status = PaymentReview.Closed;
+        return await Save("Unpaid bKash request closed.");
+    }
+
+    [HttpPost, Authorize(Roles = "PropertyOwner")]
+    public async Task<IActionResult> Submit(int id, string transactionId)
     {
         transactionId = transactionId?.Trim().ToUpperInvariant() ?? "";
         if (!Regex.IsMatch(transactionId, @"\A[A-Z0-9]{10}\z"))
             return Message("Enter the 10 letters and digits of the transaction ID from your bKash receipt.", true);
-        if (!await db.Set<BillingRecipient>().AnyAsync(r => r.Id == recipientId))
-            return Message("Refresh this page to see the merchant number.", true);
-        if (await db.Set<AccountingPayment>().AnyAsync(p => p.OwnerId == Actor && p.Status == PaymentReview.Pending))
-            return Message("Your payment is awaiting review. You do not need to pay again.");
+        var payment = await db.Set<AccountingPayment>().SingleOrDefaultAsync(p => p.Id == id && p.OwnerId == Actor &&
+            p.GatewaySandbox == null && (p.Status == PaymentReview.Checkout || p.Status == PaymentReview.Rejected));
+        if (payment == null) return Message("Open your bKash request in Payment history before submitting the reference.", true);
         if (await db.Set<AccountingPayment>().AnyAsync(p => p.TransactionId == transactionId && p.Status != PaymentReview.Rejected)
             || await db.Set<SubscriptionMonth>().AnyAsync(m => m.ConfirmedUtc != null && m.Reference != null &&
                 m.Reference.Trim().ToUpper() == transactionId))
             return Message("This transaction ID has already been submitted. Check your receipt before trying again.", true);
-        db.Add(new AccountingPayment { OwnerId = Actor, TransactionId = transactionId, RecipientId = recipientId, SubmittedUtc = DateTime.UtcNow });
+        if (payment.Status == PaymentReview.Rejected && payment.RenewalMonth is DateOnly month)
+        {
+            if (await db.Set<AccountingPayment>().AnyAsync(p => p.OwnerId == Actor && p.RenewalMonth == month &&
+                p.Status != PaymentReview.Rejected && p.Status != PaymentReview.Closed))
+                return Message("This month already has a payment. Check Payment history.", true);
+            db.Add(new AccountingPayment { OwnerId = Actor, RenewalMonth = month, RecipientId = payment.RecipientId,
+                SubmittedUtc = payment.SubmittedUtc, TransactionId = transactionId });
+        }
+        else
+        {
+            payment.TransactionId = transactionId;
+            payment.ReviewedBy = null;
+            payment.ReviewedUtc = null;
+            payment.Reason = null;
+            payment.Status = PaymentReview.Pending;
+        }
         return await Save("Payment submitted. Keep your receipt while the administrator verifies it.");
     }
 
@@ -149,10 +192,9 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
         if (payment == null) return NotFound();
         if (payment.Status != PaymentReview.Pending) return Message("This payment has already been reviewed.");
         var plan = await db.AccountingPlanForAsync(payment.OwnerId);
-        payment.PeriodStart = plan.Extend(OwnerSubscription.Today);
-        payment.PeriodEnd = plan.AccessThrough;
+        plan.GrantPayment(payment, DateOnly.FromDateTime(UtcNow.AddHours(6)));
         payment.Status = PaymentReview.Approved;
-        payment.ReviewedUtc = DateTime.UtcNow;
+        payment.ReviewedUtc = UtcNow;
         payment.ReviewedBy = Actor;
         // EF commits the review and access extension together; both rows have concurrency tokens.
         return await Save($"Payment confirmed. Access is valid through {payment.PeriodEnd:dd MMM yyyy}.");
@@ -169,7 +211,7 @@ public class SubscriptionsController(ApplicationDbContext db) : Controller
         payment.Status = PaymentReview.Rejected;
         payment.Reason = reason;
         payment.ReviewedBy = Actor;
-        payment.ReviewedUtc = DateTime.UtcNow;
+        payment.ReviewedUtc = UtcNow;
         return await Save("Payment returned to the owner for correction.");
     }
 

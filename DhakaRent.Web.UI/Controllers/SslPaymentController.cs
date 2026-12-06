@@ -13,8 +13,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DhakaRent.Web.UI.Controllers;
 
 [Authorize, AutoValidateAntiforgeryToken, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gateway) : Controller
+public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gateway, TimeProvider? clock = null) : Controller
 {
+    private DateTime UtcNow => (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private IActionResult History(string? message = null)
     {
@@ -23,7 +24,7 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
     }
 
     [HttpPost, Authorize(Roles = "PropertyOwner")]
-    public async Task<IActionResult> Start(Guid checkoutId, string phone, string address, string city)
+    public async Task<IActionResult> Start(Guid checkoutId, string phone, string address, string city, DateOnly? renewalMonth = null)
     {
         if (!gateway.Enabled) return History("Online checkout is unavailable.");
         if (!ModelState.IsValid || checkoutId == Guid.Empty || !Regex.IsMatch(phone, @"\A(?:\+?88)?01[3-9][0-9]{8}\z") ||
@@ -34,17 +35,24 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{Actor}/{gateway.Sandbox}/{checkoutId:N}"));
         var reference = "DR" + Convert.ToHexString(hash)[..26];
         var payments = db.Set<AccountingPayment>();
+        var now = UtcNow;
+        var today = DateOnly.FromDateTime(now.AddHours(6));
         var existing = await payments.AsNoTracking().SingleOrDefaultAsync(p => p.TransactionId == reference);
         if (existing != null)
-            return existing.Status == PaymentReview.Checkout && gateway.IsHostedUrl(existing.CheckoutUrl)
+            return existing.Status == PaymentReview.Checkout && (existing.RenewalMonth == null || today < existing.RenewalMonth) &&
+                gateway.IsHostedUrl(existing.CheckoutUrl)
                 ? Redirect(existing.CheckoutUrl!) : History();
+        var offer = await MonthlyRenewal.ForAsync(db, Actor, today);
+        if (!offer.CanPay || offer.Month != renewalMonth) return History(offer.Message + " Refresh the plan before checkout.");
         var payment = new AccountingPayment { TransactionId = reference, OwnerId = Actor, GatewaySandbox = gateway.Sandbox,
-            Status = PaymentReview.Checkout, SubmittedUtc = DateTime.UtcNow };
+            Status = PaymentReview.Checkout, RenewalMonth = offer.Month, SubmittedUtc = now };
         db.Add(payment);
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException)
         {
-            if (await payments.AnyAsync(p => p.TransactionId == reference)) return History();
+            if (await payments.AnyAsync(p => p.TransactionId == reference ||
+                (p.OwnerId == Actor && p.RenewalMonth == offer.Month && p.Status != PaymentReview.Closed && p.Status != PaymentReview.Rejected)))
+                return History("A payment for this month already exists. Open Payment history to check it.");
             throw;
         }
 
@@ -93,6 +101,7 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
             _ when outcome == Settlement.Unavailable => "Could not reach the payment verification service. Keep your receipt and check again.",
             _ when outcome == Settlement.Disabled => "The matching gateway store is not enabled. Ask the administrator to check the payment settings.",
             _ when outcome == Settlement.Unconfirmed => "Payment could not yet be verified. If you paid, keep your receipt and check again before paying.",
+            PaymentReview.Reconciliation => "A previously closed payment needs merchant reconciliation. Retain the receipt.",
             PaymentReview.OnHold => "Payment is on hold for risk review. Contact support with this reference.",
             PaymentReview.Closed => "Checkout closed without a verified payment.",
             _ => "Verification is pending. Keep your receipt and check again."
@@ -115,7 +124,7 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
 
     private async Task<Settlement> Settle(AccountingPayment payment, string? validationId)
     {
-        if (payment.Status is PaymentReview.Approved or PaymentReview.SandboxVerified) return Settlement.Recorded;
+        if (payment.Status is PaymentReview.Approved or PaymentReview.SandboxVerified or PaymentReview.Reconciliation) return Settlement.Recorded;
         if (!gateway.Enabled || payment.GatewaySandbox != gateway.Sandbox) return Settlement.Disabled;
         GatewayResult result;
         try { result = await gateway.VerifyAsync(payment, validationId); }
@@ -123,11 +132,18 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
         if (result == GatewayResult.Unconfirmed) return Settlement.Unconfirmed;
         if ((result == GatewayResult.Closed && payment.Status == PaymentReview.Closed) ||
             (result == GatewayResult.Review && payment.Status == PaymentReview.OnHold)) return Settlement.Recorded;
+        if (payment.RenewalMonth.HasValue && payment.Status == PaymentReview.Closed && result is GatewayResult.Paid or GatewayResult.Review)
+        {
+            payment.Status = PaymentReview.Reconciliation;
+            payment.Reason = "Gateway reported activity after closure. Reconcile this transaction before requesting another payment.";
+            payment.ReviewedUtc = UtcNow;
+            await db.SaveChangesAsync();
+            return Settlement.Recorded;
+        }
         if (result == GatewayResult.Paid && !gateway.Sandbox)
         {
             var plan = await db.AccountingPlanForAsync(payment.OwnerId);
-            payment.PeriodStart = plan.Extend(OwnerSubscription.Today);
-            payment.PeriodEnd = plan.AccessThrough;
+            plan.GrantPayment(payment, DateOnly.FromDateTime(UtcNow.AddHours(6)));
         }
         payment.Status = result switch
         {
@@ -137,7 +153,7 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
         };
         payment.CheckoutUrl = null;
         payment.ReviewedBy = "SSLCOMMERZ";
-        payment.ReviewedUtc = DateTime.UtcNow;
+        payment.ReviewedUtc = UtcNow;
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException)
         {

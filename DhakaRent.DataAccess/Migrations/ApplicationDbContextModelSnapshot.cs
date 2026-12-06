@@ -179,6 +179,9 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Property<int?>("RecipientId")
                         .HasColumnType("int");
 
+                    b.Property<DateOnly?>("RenewalMonth")
+                        .HasColumnType("date");
+
                     b.Property<string>("ReviewedBy")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
@@ -209,6 +212,10 @@ namespace DhakaRent.DataAccess.Migrations
                     b.HasIndex("TransactionId")
                         .IsUnique()
                         .HasFilter("[Status] <> 2");
+
+                    b.HasIndex("OwnerId", "RenewalMonth")
+                        .IsUnique()
+                        .HasFilter("[RenewalMonth] IS NOT NULL AND [Status] IN (0,1,3,4,6)");
 
                     b.ToTable("AccountingPayment");
                 });
@@ -788,6 +795,12 @@ namespace DhakaRent.DataAccess.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly?>("PreviousFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("PreviousThrough")
+                        .HasColumnType("date");
 
                     b.Property<Guid>("Revision")
                         .IsConcurrencyToken()

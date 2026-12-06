@@ -72,7 +72,7 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config, Applica
         fields["cus_country"] = "Bangladesh";
         fields["shipping_method"] = "NO";
         fields["num_of_item"] = "1";
-        fields["product_name"] = booking ? product ?? "Residential booking advance" : "30-day rent accounting";
+        fields["product_name"] = booking ? product ?? "Residential booking advance" : "Monthly rent accounting";
         fields["product_category"] = booking ? "Rental deposit" : "Subscription";
         fields["product_profile"] = "non-physical-goods";
         using var content = new FormUrlEncodedContent(fields);

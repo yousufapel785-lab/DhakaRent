@@ -197,7 +197,7 @@
     "path": "Subscriptions",
     "title": {"en": "Start or renew the accounting plan", "bn": "হিসাবের প্ল্যান চালু বা নবায়ন করুন"},
     "examples": ["owner subscription fee 199 taka accounting trial renewal coverage", "plan kinbo subscription renew korbo", "সাবস্ক্রিপশন প্ল্যান নবায়ন"],
-    "steps": {"en": ["Open Accounting plan and check your current coverage.", "The one-time trial lasts 30 days. A confirmed ৳199 renewal adds 30 days. Follow the payment method shown and keep the reference.", "Use Check payment status and the subscription report to see verified payment and coverage dates."], "bn": ["Accounting plan খুলে বর্তমান মেয়াদ দেখুন।", "একবার ৩০ দিনের trial নেওয়া যায়। ৳১৯৯-এর পেমেন্ট নিশ্চিত হলে ৩০ দিনের মেয়াদ যোগ হয়। দেখানো পদ্ধতিতে পেমেন্ট করে রেফারেন্স রাখুন।", "Check payment status ও subscription report থেকে পেমেন্ট এবং মেয়াদ দেখুন।"]}
+    "steps": {"en": ["Open Accounting plan and check your current coverage.", "The one-time trial lasts 30 days. During the final three days of each Dhaka calendar month, pay ৳199 once for the following calendar month. Follow the payment method shown and keep the reference.", "Use Check payment status and the subscription report to see verified payment and coverage dates."], "bn": ["Accounting plan খুলে বর্তমান মেয়াদ দেখুন।", "একবার ৩০ দিনের trial নেওয়া যায়। ঢাকার সময় মাসের শেষ ৩ দিনে পরের মাসের জন্য একবার ৳১৯৯ দিয়ে নবায়ন করুন। দেখানো পদ্ধতিতে পেমেন্ট করে রেফারেন্স রাখুন।", "Check payment status ও subscription report থেকে পেমেন্ট এবং মেয়াদ দেখুন।"]}
   },
   {
     "id": "portfolio",
