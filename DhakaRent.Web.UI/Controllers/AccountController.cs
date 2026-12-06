@@ -71,7 +71,8 @@ namespace DhakaRent.Web.UI.Controllers
             var user = new ApplicationUser
             {
                 RegistrationConsentUtc = DateTime.UtcNow,
-                RegistrationConsentVersion = "registration-v1",
+                RegistrationConsentVersion = "registration-v2",
+                PhoneNumber = "+880" + model.MobileNumber[^10..],
                 FullName = model.FullName.Trim(),
                 UserName = model.Email.Trim(),
                 Email = model.Email.Trim()

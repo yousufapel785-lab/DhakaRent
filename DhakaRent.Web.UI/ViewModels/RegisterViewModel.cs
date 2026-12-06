@@ -21,6 +21,12 @@ namespace DhakaRent.Web.UI.ViewModels
         public string Email { get; set; } = string.Empty;
 
 
+        [Required(ErrorMessage = "Mobile number is required.")]
+        [RegularExpression(@"^(?:\+?88)?01[3-9][0-9]{8}$",
+            ErrorMessage = "Enter a Bangladesh mobile number, for example 01712345678 or +8801712345678.")]
+        [Display(Name = "Mobile Number")]
+        public string MobileNumber { get; set; } = string.Empty;
+
         [Required(ErrorMessage = "Password is required.")]
         [StringLength(100, MinimumLength = 6,
             ErrorMessage = "Password must be at least 6 characters.")]

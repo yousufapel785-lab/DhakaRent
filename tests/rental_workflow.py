@@ -56,6 +56,18 @@ with sync_playwright() as pw:
         page.locator("#ConfirmPassword").fill(password)
         page.locator("#RegistrationConsent").check()
         page.locator("#AccountType").select_option(role)
+        mobile = page.get_by_label("Mobile Number (required)")
+        assert mobile.evaluate("el => el.required && el.validity.valueMissing")
+        form = page.locator('form[action$="/Register"]')
+        fields = form.evaluate("el => Object.fromEntries(new FormData(el))")
+        fields["RegistrationConsent"] = "true"
+        for value, error in [(None, "Mobile number is required."), ("12345", "Enter a Bangladesh mobile number")]:
+            payload = {k: v for k, v in fields.items() if k != "MobileNumber"}
+            if value is not None:
+                payload["MobileNumber"] = value
+            response = page.request.post("/Account/Register", form=payload, max_redirects=0)
+            assert response.status == 200 and f">{error}" in response.text()
+        mobile.fill("01700000001" if role == "Tenant" else "+8801700000002")
         page.locator("main button[type=submit]").click()
         if role == "Tenant":
             menu = page.locator("#site-menu")
@@ -668,6 +680,7 @@ with sync_playwright() as pw:
     page.locator("#Email").fill(f"other-{secrets.token_hex(4)}@example.test")
     page.locator("#Password").fill(password)
     page.locator("#ConfirmPassword").fill(password)
+    page.locator("#MobileNumber").fill("01700000003")
     page.locator("#RegistrationConsent").check()
     page.locator("main button[type=submit]").click()
     visit("/Tenant/RentalHistory?tenantId=1")
@@ -694,6 +707,7 @@ with sync_playwright() as pw:
     page.locator("#Email").fill(f"other-owner-{secrets.token_hex(4)}@example.test")
     page.locator("#Password").fill(password)
     page.locator("#ConfirmPassword").fill(password)
+    page.locator("#MobileNumber").fill("01700000004")
     page.locator("#RegistrationConsent").check()
     page.locator("#AccountType").select_option("PropertyOwner")
     page.locator("main button[type=submit]").click()
