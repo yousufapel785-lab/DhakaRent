@@ -11,6 +11,9 @@ public class OwnerSubscription
     public int UnitLimit { get; set; }
     public DateOnly? AccessFrom { get; set; }
     public DateOnly? AccessThrough { get; set; }
+    // Preserve the current entitlement when next month's purchase starts after a gap.
+    public DateOnly? PreviousFrom { get; set; }
+    public DateOnly? PreviousThrough { get; set; }
     public DateOnly? TrialThrough { get; set; }
     [Column(TypeName = "decimal(18,2)")] public decimal MonthlyFee { get; set; }
     [ConcurrencyCheck] public Guid Revision { get; set; } = Guid.NewGuid();
@@ -27,6 +30,29 @@ public class OwnerSubscription
         return start;
     }
 
+    public void GrantPayment(AccountingPayment payment, DateOnly today)
+    {
+        if (payment.RenewalMonth is not DateOnly start)
+        {
+            // Checkouts opened before calendar billing keep their original 30-day terms.
+            payment.PeriodStart = Extend(today);
+            payment.PeriodEnd = AccessThrough;
+            return;
+        }
+        var end = start.AddMonths(1).AddDays(-1);
+        payment.PeriodStart = start;
+        payment.PeriodEnd = end;
+        if (AccessThrough >= end) return;
+        if (AccessThrough == null || AccessThrough < start.AddDays(-1))
+        {
+            PreviousFrom = AccessFrom;
+            PreviousThrough = AccessThrough;
+            AccessFrom = start;
+        }
+        AccessThrough = end;
+        Revision = Guid.NewGuid();
+    }
+
     public List<SubscriptionMonth> Months { get; set; } = [];
 }
 
@@ -41,7 +67,7 @@ public class SubscriptionMonth
     [MaxLength(100)] public string? Reference { get; set; }
 }
 
-public enum PaymentReview { Pending = 0, Approved = 1, Rejected = 2, Checkout = 3, SandboxVerified = 4, Closed = 5, OnHold = 6 }
+public enum PaymentReview { Pending = 0, Approved = 1, Rejected = 2, Checkout = 3, SandboxVerified = 4, Closed = 5, OnHold = 6, Reconciliation = 7 }
 
 // Each submission keeps the recipient that was displayed when the owner paid.
 public class BillingRecipient
@@ -68,6 +94,7 @@ public class AccountingPayment
     [MaxLength(450)] public string? ReviewedBy { get; set; }
     public DateTime? ReviewedUtc { get; set; }
     [MaxLength(200)] public string? Reason { get; set; }
+    public DateOnly? RenewalMonth { get; set; }
     public DateOnly? PeriodStart { get; set; }
     public DateOnly? PeriodEnd { get; set; }
 }

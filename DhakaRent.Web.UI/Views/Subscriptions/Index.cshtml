@@ -2,6 +2,7 @@
 @using DhakaRent.Entities.Models
 @inject DhakaRent.Web.UI.Services.SslCommerzGateway Gateway
 @{
+    var today = Model.Renewal?.Today ?? OwnerSubscription.Today;
     var admin = User.IsInRole("Admin");
     ViewData["Title"] = admin ? "Subscription payments" : "Rent accounting";
 }
@@ -22,27 +23,34 @@
 }
 else
 {
+    var renewal = Model.Renewal!;
+    var prior = Model.Access?.PreviousFrom <= today && Model.Access?.PreviousThrough >= today;
     <section class="card card-body mb-3">
-        <h2 class="h4">Rent accounting · ৳@OwnerSubscription.Price for @OwnerSubscription.Days days</h2>
-        <p lang="bn">বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি। সব ভবনের নতুন ভাড়া ও সার্ভিস বিল তৈরি করতে ৩০ দিনের জন্য ১৯৯ টাকা। মেয়াদ থাকতেই নবায়ন করলে শেষ দিনের পর আরও ৩০ দিন যোগ হয়। টাকা স্বয়ংক্রিয়ভাবে কাটে না।</p>
-        <p><strong>@DhakaRent.Web.UI.ViewModels.OwnerCoverage.Describe(Model.Access?.AccessFrom, Model.Access?.AccessThrough, OwnerSubscription.Today)</strong></p>
-        @if (Model.Access?.AccessThrough < OwnerSubscription.Today)
+        <h2 class="h4">Rent accounting · ৳@OwnerSubscription.Price per calendar month</h2>
+        <p lang="bn">বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি। মাসের শেষ ৩ দিনে পরের ক্যালেন্ডার মাসের জন্য একবার ৳১৯৯ দিয়ে নবায়ন করতে পারবেন।</p>
+        <p><strong>@DhakaRent.Web.UI.ViewModels.OwnerCoverage.Describe(prior ? Model.Access?.PreviousFrom : Model.Access?.AccessFrom, prior ? Model.Access?.PreviousThrough : Model.Access?.AccessThrough, today)</strong></p>
+        <p role="status">@renewal.Message</p>
+        @if (renewal.CanPay && Model.Access?.AccessThrough >= renewal.Month)
+        { <p>Existing access runs through @Model.Access.AccessThrough?.ToString("dd MMM yyyy"). The ৳199 price covers the displayed calendar month, including any overlapping days.</p> }
+        @if (prior) { <p>Next coverage · @Model.Access?.AccessFrom?.ToString("dd MMM yyyy") through @Model.Access?.AccessThrough?.ToString("dd MMM yyyy")</p> }
+        @if (Model.Access?.AccessThrough < today)
         { <p>You can still collect outstanding bills and download previous statements.</p> }
-        @if (Model.Access?.TrialThrough is DateOnly trial && trial >= OwnerSubscription.Today)
+        @if (Model.Access?.TrialThrough is DateOnly trial && trial >= today)
         { <p>Free trial through @trial.ToString("dd MMM yyyy").</p> }
         <div class="d-flex gap-3"><a asp-controller="RentalDesk" asp-action="Index">Leases and billing</a><a asp-controller="RentStatements" asp-action="Index">Rent statements</a></div>
-        @if (Model.Access?.TrialThrough == null)
+        @if (Model.Access?.TrialThrough == null && Model.Access?.AccessThrough == null)
         {
             <form asp-action="Trial" method="post" class="mt-2"><button class="btn btn-primary">Start 30-day free trial</button></form>
             <small lang="bn">বাটনে চাপলে ফ্রি ট্রায়াল শুরু হবে। এখন টাকা দিতে হবে না।</small>
         }
     </section>
-    @if (Gateway.Enabled && !Model.Pending)
+    @if (Gateway.Enabled && renewal.CanPay)
     {
         <details class="card card-body mb-3"><summary>Pay ৳@OwnerSubscription.Price with SSLCOMMERZ @(Gateway.Sandbox ? "(sandbox test)" : "")</summary>
             @if (Gateway.Sandbox) { <p>Test checkout only. Test payments do not activate paid access.</p> }
             <p lang="bn">চেকআউটে আপনার নাম, ইমেইল, মোবাইল নম্বর ও বিলিং ঠিকানা যাবে। পেমেন্টের মাধ্যম পরের পাতায় বেছে নিন।</p>
             <form asp-controller="SslPayment" asp-action="Start" method="post" class="desk-form">
+                <input type="hidden" name="renewalMonth" value="@renewal.Month.ToString("yyyy-MM-dd")" />
                 <input type="hidden" name="checkoutId" value="@Guid.NewGuid()" />
                 <label>Mobile number<input name="phone" type="tel" autocomplete="tel" required /></label>
                 <label>Billing address<input name="address" maxlength="50" autocomplete="street-address" required /></label>
@@ -53,23 +61,15 @@ else
     }
     @if (Model.Pending)
     { <p class="alert alert-info">Your payment is awaiting verification. Keep your bKash receipt. You do not need to pay again.</p> }
-    else if (Model.Recipient == null && !Gateway.Enabled)
+    else if (renewal.CanPay && Model.Recipient == null && !Gateway.Enabled)
     { <p>Merchant payments will open once the administrator sets up the bKash Merchant account.</p> }
-    else if (Model.Recipient != null)
+    else if (renewal.CanPay && Model.Recipient != null)
     {
-        <details class="card card-body mb-3"><summary>Pay ৳@OwnerSubscription.Price for 30 days</summary>
-            <p class="mt-2 mb-1" lang="bn">আগেই টাকা দিয়ে থাকলে আবার পাঠাতে হবে না। সেই পেমেন্টের TrxID জমা দিন।</p>
-            <ol class="mt-3">
-                <li lang="bn">বিকাশ অ্যাপে <strong>Payment</strong> বেছে নিন। মার্চেন্ট নম্বর <strong>@Model.Recipient.Number</strong>-এ <strong>৳@OwnerSubscription.Price</strong> পরিশোধ করুন।</li>
-                <li lang="bn">বিকাশের রসিদ থেকে <strong>TrxID</strong> কপি করে নিচে দিন।</li>
-            </ol>
-            <form asp-action="Submit" method="post" class="desk-form">
-                <input type="hidden" name="recipientId" value="@Model.Recipient.Id" />
-                <label>bKash transaction ID<input name="transactionId" maxlength="10" pattern="[a-zA-Z0-9]{10}" autocapitalize="characters" required /></label>
-                <button class="btn btn-primary">Submit for verification</button>
-            </form>
-            <small>After verification, 30 days are added to your remaining time or begin on the approval date if your access has expired. Renewals are manual.</small>
-        </details>
+        <form asp-action="StartManual" method="post" class="mb-3">
+            <input type="hidden" name="renewalMonth" value="@renewal.Month.ToString("yyyy-MM-dd")" />
+            <input type="hidden" name="recipientId" value="@Model.Recipient.Id" />
+            <button class="btn btn-outline-primary">Pay ৳@OwnerSubscription.Price with bKash</button>
+        </form>
     }
 }
 <h2 class="h4">Payment history</h2>
@@ -86,27 +86,59 @@ else
         @if (admin) { <p>@item.Name · @item.Email</p> }
         <p class="mb-1">@(p.GatewaySandbox.HasValue ? (p.GatewaySandbox.Value ? "SSLCOMMERZ sandbox" : "SSLCOMMERZ") : $"Merchant {p.Recipient?.Number}") · Submitted @p.SubmittedUtc.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p>
         @if (p.ReviewedUtc is DateTime reviewed) { <p class="small mb-1">Reviewed @reviewed.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
+        @if (p.RenewalMonth is DateOnly target) { <p>Plan month · @target.ToString("MMMM yyyy")</p> }
         @if (p.Status == PaymentReview.Approved)
         { <p class="mb-0"><strong>Confirmed</strong> · Receipt #@p.Id · @p.PeriodStart?.ToString("dd MMM yyyy") through @p.PeriodEnd?.ToString("dd MMM yyyy")</p> }
         else if (p.GatewaySandbox.HasValue)
         {
-            <p>@(p.Status switch { PaymentReview.SandboxVerified => "Test payment verified", PaymentReview.OnHold => "On hold for gateway risk review", PaymentReview.Closed => "Checkout closed", _ => "Awaiting gateway confirmation" })</p>
+            <p>@(p.Status switch { PaymentReview.SandboxVerified => "Test payment verified", PaymentReview.OnHold => "On hold for gateway risk review", PaymentReview.Reconciliation => p.Reason, PaymentReview.Closed => "Checkout closed", _ => "Awaiting gateway confirmation" })</p>
             @if (Gateway.Enabled && Gateway.Sandbox == p.GatewaySandbox && p.Status != PaymentReview.SandboxVerified)
             {
-                @if (!admin && p.Status == PaymentReview.Checkout && Gateway.IsHostedUrl(p.CheckoutUrl))
+                @if (!admin && p.Status == PaymentReview.Checkout && (p.RenewalMonth == null || today < p.RenewalMonth) && Gateway.IsHostedUrl(p.CheckoutUrl))
                 { <a href="@p.CheckoutUrl">Resume checkout</a> }
                 <form asp-controller="SslPayment" asp-action="Check" method="post" data-check-payment><input type="hidden" name="id" value="@p.Id" />
                     <input type="hidden" name="page" value="@Model.Page" /><input type="hidden" name="search" value="@Model.Search" />
                     <button class="btn btn-outline-primary">Check payment status</button><span class="ms-2" role="status"></span></form>
             }
         }
+        else if (p.Status == PaymentReview.Checkout && p.GatewaySandbox == null)
+        {
+            @if (admin) { <p>Owner opened bKash instructions. Awaiting transaction ID.</p> }
+            else
+            {
+                @if (p.RenewalMonth > today)
+                { <p>বিকাশ অ্যাপে Payment বেছে মার্চেন্ট নম্বর <strong>@p.Recipient?.Number</strong>-এ ৳@p.Amount পাঠান।</p> }
+                else
+                { <p>The payment window has ended. Submit your receipt if you paid during the window.</p> }
+                <form asp-action="Submit" method="post" class="desk-form">
+                    <input type="hidden" name="id" value="@p.Id" />
+                    <label>bKash transaction ID<input name="transactionId" maxlength="10" pattern="[a-zA-Z0-9]{10}" required /></label>
+                    <button class="btn btn-primary">Submit for verification</button>
+                </form>
+                <form asp-action="CancelManual" asp-route-id="@p.Id" method="post"><button class="btn btn-link">I have not paid · close request</button></form>
+            }
+        }
+        else if (p.Status == PaymentReview.Closed)
+        { <p>Unpaid payment request closed.</p> }
         else if (p.Status == PaymentReview.Rejected)
-        { <p class="mb-0"><strong>Returned for correction</strong> · @p.Reason</p> }
+        {
+            <p><strong>Returned for correction</strong> · @p.Reason</p>
+            @if (!admin)
+            {
+                <details><summary>Correct a receipt for money already sent</summary>
+                    <form asp-action="Submit" method="post" class="desk-form">
+                        <input type="hidden" name="id" value="@p.Id" />
+                        <label>Correct bKash transaction ID<input required name="transactionId" maxlength="10" pattern="[a-zA-Z0-9]{10}" /></label>
+                        <button>Resubmit receipt</button>
+                    </form>
+                </details>
+            }
+        }
         else {
             <p>Awaiting verification</p>
             @if (admin) {
                 <form asp-action="Approve" method="post" class="desk-form"><input type="hidden" name="id" value="@p.Id" />
-                    <label><input type="checkbox" name="verified" value="true" required /> I matched the transaction ID, merchant and ৳@p.Amount in bKash.</label>
+                    <label><input type="checkbox" name="verified" value="true" required /> I matched the transaction ID, payment window, merchant and ৳@p.Amount in bKash.</label>
                     <button class="btn btn-primary">Confirm payment</button>
                 </form>
                 <details><summary>Return for correction</summary>

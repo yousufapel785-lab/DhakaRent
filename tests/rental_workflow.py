@@ -613,36 +613,45 @@ with sync_playwright() as pw:
     fill_form("Merchant", dict(number="01700000000"))
     login(owner)
     visit("/Subscriptions")
-    page.get_by_text("Pay ৳199 for 30 days", exact=True).click()
-    fill_form("Submit", dict(transactionId="aaa2222222"))
-    assert "Awaiting verification" in page.locator("main").inner_text()
-    assert "awaiting review" in protected_post("/Subscriptions/Submit", {"recipientId":"1","transactionId":"ABC2222222"}).text()
-    assert protected_post("/Subscriptions/Approve", {"id":"1","verified":"true"}).status == 403
-    login(admin_email)
-    visit("/Subscriptions")
-    page.get_by_text("Return for correction", exact=True).click()
-    fill_form("Reject", dict(reason="Check the transaction ID on your receipt."))
-    login(owner)
-    visit("/Subscriptions")
-    assert "Check the transaction ID on your receipt." in page.locator("main").inner_text()
-    page.get_by_text("Pay ৳199 for 30 days", exact=True).click()
-    fill_form("Submit", dict(transactionId="abc2222222"))
-    login(admin_email)
-    visit("/Subscriptions")
-    assert "Match the amount" in protected_post("/Subscriptions/Approve", {"id":"2"}).text()
-    approval = page.locator('form[action$="/Approve"]')
-    approval.locator("[name=verified]").check()
-    # Two admin tabs verifying the same transfer must grant exactly one 30-day extension.
-    results = approval.evaluate("""async form => Promise.all([1, 2].map(async () =>
-        (await fetch(form.action, {method: 'POST', body: new FormData(form)})).status))""")
-    assert results == [200, 200]
-    visit("/Subscriptions")
-    assert "৳199 confirmed" in page.locator("main").inner_text()
-    assert "already been reviewed" in protected_post("/Subscriptions/Approve", {"id":"2", "verified":"true"}).text()
-    login(owner)
-    visit("/Subscriptions")
-    assert "Active through " + (today + timedelta(days=59)).strftime("%d %b %Y") in page.locator("main").inner_text()
-    assert "already been submitted" in protected_post("/Subscriptions/Submit", {"recipientId":"1","transactionId":"abc2222222"}).text()
+    next_start = (today.date().replace(day=28) + timedelta(days=4)).replace(day=1)
+    next_end = (next_start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    request_month = {"recipientId": "1", "renewalMonth": next_start.isoformat()}
+    pay = page.get_by_role("button", name="Pay ৳199 with bKash")
+    if today.date() >= next_start - timedelta(days=3) and today.date() + timedelta(days=29) < next_end:
+        pay.click()
+        fill_form("Submit", dict(transactionId="aaa2222222"))
+        assert "Awaiting verification" in page.locator("main").inner_text()
+        assert "open payment" in protected_post("/Subscriptions/StartManual", request_month).text()
+        assert protected_post("/Subscriptions/Approve", {"id":"1","verified":"true"}).status == 403
+        login(admin_email)
+        visit("/Subscriptions")
+        page.get_by_text("Return for correction", exact=True).click()
+        fill_form("Reject", dict(reason="Check the transaction ID on your receipt."))
+        login(owner)
+        visit("/Subscriptions")
+        assert "Check the transaction ID on your receipt." in page.locator("main").inner_text()
+        page.get_by_text("Correct a receipt for money already sent", exact=True).click()
+        fill_form("Submit", dict(transactionId="abc2222222"))
+        login(admin_email)
+        visit("/Subscriptions")
+        assert "Match the amount" in protected_post("/Subscriptions/Approve", {"id":"2"}).text()
+        approval = page.locator('form[action$="/Approve"]')
+        approval.locator("[name=verified]").check()
+        # Two admin tabs verifying the same transfer must grant exactly one calendar month.
+        results = approval.evaluate("""async form => Promise.all([1, 2].map(async () =>
+            (await fetch(form.action, {method: 'POST', body: new FormData(form)})).status))""")
+        assert results == [200, 200]
+        visit("/Subscriptions")
+        assert "৳199 confirmed" in page.locator("main").inner_text()
+        assert "already been reviewed" in protected_post("/Subscriptions/Approve", {"id":"2", "verified":"true"}).text()
+        login(owner)
+        visit("/Subscriptions")
+        assert next_end.strftime("%d %b %Y") in page.locator("main").inner_text()
+        assert "already been recorded" in protected_post("/Subscriptions/StartManual", request_month).text()
+    else:
+        assert pay.count() == 0
+        response = protected_post("/Subscriptions/StartManual", request_month).text()
+        assert "already covers" in response or "opens on" in response
     visit("/Building/Create")
     for key, value in [
         ("Name", "Second building"),
@@ -695,7 +704,7 @@ with sync_playwright() as pw:
     print("Owner inventory, date and tenant filters, monthly and combined PDFs, printing and owner isolation passed.")
     visit("/Subscriptions")
     assert "ABC2222222" not in page.locator("main").inner_text()
-    assert "already been submitted" in protected_post("/Subscriptions/Submit", {"recipientId":"1","transactionId":"ABC2222222"}).text()
+    assert "Open your bKash request" in protected_post("/Subscriptions/Submit", {"id":"1","transactionId":"ABC2222222"}).text()
 
     login(owner)
     visit("/RentalDesk")

@@ -12,11 +12,10 @@ public record OwnerCoverage(string Name, string? Email, DateOnly? From, DateOnly
     public static string Describe(DateOnly? from, DateOnly? through, DateOnly today)
     {
         if (from == null || through == null) return "No accounting coverage recorded.";
-        if (through < today) return $"Expired on {through:dd MMM yyyy}. Renew any time to restart coverage.";
+        if (through < today) return $"Expired on {through:dd MMM yyyy}. Check Accounting plan for your next renewal window.";
         if (from > today) return $"Coverage starts {from:dd MMM yyyy} and runs through {through:dd MMM yyyy}.";
         var remaining = through.Value.DayNumber - today.DayNumber + 1;
-        return $"Active through {through:dd MMM yyyy} · {remaining} {(remaining == 1 ? "day" : "days")} left including today. " +
-            $"Renew by {through:dd MMM yyyy} to continue on {through.Value.AddDays(1):dd MMM yyyy}.";
+        return $"Active through {through:dd MMM yyyy} · {remaining} {(remaining == 1 ? "day" : "days")} left including today.";
     }
 }
 
@@ -32,8 +31,9 @@ public record SubscriptionReportRow(string Owner, string? Email, string Referenc
         {
             PaymentReview.Approved => "Confirmed",
             PaymentReview.Pending => "Awaiting admin review",
-            PaymentReview.Checkout => "Awaiting gateway confirmation",
+            PaymentReview.Checkout => p.GatewaySandbox.HasValue ? "Awaiting gateway confirmation" : "Awaiting bKash reference",
             PaymentReview.SandboxVerified => "Test payment verified",
+            PaymentReview.Reconciliation => "Merchant reconciliation required",
             PaymentReview.OnHold => "On hold",
             PaymentReview.Closed => "Checkout closed",
             PaymentReview.Rejected => "Returned for correction",

@@ -15,7 +15,7 @@ public static class RecurringRent
             from access in plans.DefaultIfEmpty()
             where (leaseId == null || lease.Id == leaseId) && (tenantId == null || lease.TenantId == tenantId) && lease.NextRentInvoiceMonth <= today && lease.EndDate == null && (lease.LastMonthPrepaid || access != null)
             orderby lease.NextRentInvoiceMonth, lease.Id
-            select new { Lease = lease, AccessFrom = lease.LastMonthPrepaid ? lease.StartDate : access.AccessFrom!.Value }).Take(100).ToListAsync(cancellation);
+            select new { Lease = lease, AccessFrom = lease.LastMonthPrepaid ? lease.StartDate : access.AccessFrom <= today ? access.AccessFrom!.Value : access.PreviousFrom!.Value }).Take(100).ToListAsync(cancellation);
         foreach (var item in leases)
         {
             var lease = item.Lease;
