@@ -15,6 +15,12 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
+if (args.SequenceEqual(["--demo"]))
+{
+    await RenewalDemo.RunAsync();
+    return;
+}
+
 using var connection = new SqliteConnection("Data Source=:memory:");
 connection.Open();
 var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options;
