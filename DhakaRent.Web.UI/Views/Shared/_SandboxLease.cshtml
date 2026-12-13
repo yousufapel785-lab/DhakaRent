@@ -12,7 +12,9 @@
         <br />Monthly rent ৳@Model.MonthlyRent.ToString("N2")
     </p>
     <p><a asp-controller="Bookings" asp-action="Details" asp-route-id="@Model.BookingId">Lease terms and payment breakdown</a>
-        · <a asp-controller="Bookings" asp-action="Receipt" asp-route-id="@Model.BookingId" asp-route-printable="true">View / print test receipt</a></p>
+        · <a asp-controller="Bookings" asp-action="Receipt" asp-route-id="@Model.BookingId" asp-route-printable="true">View / print test receipt</a>
+        @if (Model.LeaseId.HasValue && !Model.Archived) { <span> · <a asp-controller="RentalDesk" asp-action="Agreement" asp-route-id="@Model.LeaseId">View / print test lease record</a></span> }
+    </p>
     @if (Model.NeedsReview && owner)
     {
         <p>Record the actual move-out date first for any earlier tenant who lived here. Confirming this occupant archives the other unreconciled sandbox handovers for this unit. All receipts are kept.</p>

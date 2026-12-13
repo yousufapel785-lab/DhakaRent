@@ -148,6 +148,7 @@
         <h2 class="h5">Key handover complete</h2>
         @if (b.SandboxMoveOut is DateOnly end) { <p>Sandbox move-out · @end.ToString("dd MMM yyyy")</p> }
         <p><a asp-controller="RentalDesk" asp-action="Index" asp-fragment="@fragment">Open @(b.Sandbox == true ? "sandbox lease" : "lease")</a>
+            @if (b.LeaseId.HasValue) { <span> · <a asp-controller="RentalDesk" asp-action="Agreement" asp-route-id="@b.LeaseId">View / print @(b.Sandbox == true ? "test lease record" : "lease record")</a></span> }
             @if (tenant) { <span> · <a asp-controller="Tenant" asp-action="RentalHistory">My home and rental history</a></span> }</p>
     </section>
 }

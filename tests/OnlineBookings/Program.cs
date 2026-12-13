@@ -411,7 +411,196 @@ await RentLateFees.AssessAsync(db,today.AddMonths(1),default,oldOccupants[1]);
 Expect(!await db.OccupancyInvoices.AnyAsync(i => i.LeaseAgreementId == resolved.LeaseId &&
     i.Charges.Any(c => c.Description == RentLateFees.Description)), "Legacy lease was penalized without agreement.");
 Expect(!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == resolved.LeaseId),"Test invoices leaked into real income.");
-Console.WriteLine("Booking applications, ownership, protected inventory, verified and late payments, handover, settlement, moderation and audit passed.");
+// Phase 2: initial offline lease terms, deposit evidence and participant-only printing.
+var manualUnit = new RentalUnit { UnitNumber = "phase2-offline", FloorId = unit.FloorId };
+db.Add(manualUnit);
+db.Users.Add(new ApplicationUser { Id = "phase2-tenant", FullName = "Phase 2 tenant" });
+db.UserRoles.Add(new IdentityUserRole<string> { UserId = "phase2-tenant", RoleId = "Tenant" });
+await db.SaveChangesAsync();
+var invalidDetails = new OfflineLeaseDetails(today.AddMonths(1), null, 12000, "Cash", "R-invalid", today);
+try { await ops.StartAsync("owner", manualUnit.Id, "phase2-tenant", today, 10000, 10000, 5, invalidDetails); throw new Exception("Excess deposit accepted."); }
+catch (ArgumentException) { }
+Expect(!await db.OccupancyLeases.AnyAsync(l => l.UnitId == manualUnit.Id), "Invalid deposit created a lease.");
+var missingReference = invalidDetails with { DepositReceived = 5000, PaymentReference = null };
+try { await ops.StartAsync("owner", manualUnit.Id, "phase2-tenant", today, 10000, 10000, 5, missingReference); throw new Exception("Missing receipt accepted."); }
+catch (ArgumentException) { }
+var futureReceipt = missingReference with { PaymentReference = "R-future", ReceivedOn = today.AddDays(1) };
+try { await ops.StartAsync("owner", manualUnit.Id, "phase2-tenant", today, 10000, 10000, 5, futureReceipt); throw new Exception("Future receipt accepted."); }
+catch (ArgumentException) { }
+var badEnd = invalidDetails with { AgreedUntil = today.AddDays(-1), DepositReceived = null, PaymentMethod = null, PaymentReference = null, ReceivedOn = null };
+try { await ops.StartAsync("owner", manualUnit.Id, "phase2-tenant", today, 10000, 10000, 5, badEnd); throw new Exception("Invalid agreed end accepted."); }
+catch (ArgumentException) { }
+var details = new OfflineLeaseDetails(today.AddMonths(1), "Return keys", 5000, "Cash", "R-5000", today);
+await ops.StartAsync("owner", manualUnit.Id, "phase2-tenant", today, 10000, 10000, 5, details);
+db.ChangeTracker.Clear();
+var manual = await db.Leases.AsNoTracking().Include(l => l.Unit).SingleAsync(l => l.UnitId == manualUnit.Id);
+Expect(manual.Deposit == 10000 && manual.OfflineDepositReceived == 5000 && manual.OfflineDepositMethod == "Cash" &&
+    manual.OfflineDepositReference == "R-5000" && manual.OfflineDepositReceivedOn == today && manual.OfflineDepositRecordedUtc.HasValue &&
+    manual.AgreedUntil == today.AddMonths(1) && manual.DepositObligations == "Return keys" && manual.Unit.OccupancyStatus == UnitOccupancyStatus.Occupied,
+    "Initial lease terms or deposit evidence not persisted.");
+Expect(!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == manual.Id), "Deposit was incorrectly booked as monthly rent.");
+Expect(await db.AuditEvents.AnyAsync(a => a.Resource == $"Lease/{manual.Id}" && a.ActorId == "owner" && a.Action == "Initial offline deposit recorded"), "Deposit audit missing.");
+RentalDeskController Phase2Desk(string actor, string role) => As(new RentalDeskController(ops,null!,null!,db),actor,role);
+Expect(await Phase2Desk("owner","PropertyOwner").Agreement(manual.Id) is ViewResult { Model: LeaseAgreementRecord }, "Owner cannot view lease record.");
+Expect(await Phase2Desk("phase2-tenant","Tenant").Agreement(manual.Id) is ViewResult { Model: LeaseAgreementRecord }, "Tenant cannot view lease record.");
+Expect(await Phase2Desk("two","Tenant").Agreement(manual.Id) is NotFoundResult, "Unrelated tenant accessed lease record.");
+Expect(await Phase2Desk(secondOwner.Id,"PropertyOwner").Agreement(manual.Id) is NotFoundResult, "Unrelated owner accessed lease record.");
+Expect(await Phase2Desk("owner","PropertyOwner").Agreement(resolved.LeaseId!.Value) is ViewResult { Model: LeaseAgreementRecord sandboxRecord } && sandboxRecord.Lease.IsSandbox, "Sandbox lease record unavailable or unlabeled.");
+Expect(await Phase2Desk(secondOwner.Id,"PropertyOwner").Agreement(combinedLease) is ViewResult { Model: LeaseAgreementRecord onlineRecord } &&
+    onlineRecord.Booking?.CombinedMoveIn == true && onlineRecord.Booking.Id == 7 && !onlineRecord.Lease.IsSandbox,
+    "Online move-in payment evidence missing from lease record.");
+foreach (var (suffix, amount) in new (string, decimal?)[] { ("unknown", null), ("zero", 0m) })
+{
+    var extraUnit = new RentalUnit { UnitNumber = "phase2-" + suffix, FloorId = unit.FloorId };
+    var extraTenant = "phase2-" + suffix;
+    db.Add(extraUnit);
+    db.Users.Add(new ApplicationUser { Id = extraTenant, FullName = extraTenant });
+    db.UserRoles.Add(new IdentityUserRole<string> { UserId = extraTenant, RoleId = "Tenant" });
+    await db.SaveChangesAsync();
+    await ops.StartAsync("owner", extraUnit.Id, extraTenant, today, 10000, 10000, 5,
+        new OfflineLeaseDetails(null, null, amount, null, null, null));
+    var entry = await db.Leases.AsNoTracking().SingleAsync(l => l.UnitId == extraUnit.Id);
+    Expect(entry.OfflineDepositReceived == amount && entry.OfflineDepositRecordedUtc.HasValue == amount.HasValue,
+        "Unknown and explicitly zero received deposits were confused.");
+}
+
+// Phase 3: deposits are separate from invoices; only participants can acknowledge or print.
+db.ChangeTracker.Clear();
+async Task RejectPhase3(Func<Task> operation)
+{
+    db.ChangeTracker.Clear();
+    try { await operation(); }
+    catch (ArgumentException) { db.ChangeTracker.Clear(); return; }
+    throw new Exception("Invalid Phase 3 payment was accepted.");
+}
+await RejectPhase3(() => ops.RecordDepositAsync("owner", manual.Id, 5001, "D-over", "Cash", today));
+await RejectPhase3(() => ops.RecordDepositAsync("owner", manual.Id, 1000, "R-5000", "Cash", today));
+await RejectPhase3(() => ops.RecordDepositAsync(secondOwner.Id, manual.Id, 1000, "D-other", "Cash", today));
+await RejectPhase3(() => ops.RecordDepositAsync("owner", manual.Id, 1000, "D-future", "Cash", today.AddDays(1)));
+await ops.RecordDepositAsync("owner", manual.Id, 2000, "D-2000", "Cash", today);
+await ops.RecordDepositAsync("owner", manual.Id, 3000, "D-3000", "bKash", today);
+db.ChangeTracker.Clear();
+var installments = await db.DepositPayments.AsNoTracking().Where(p => p.LeaseAgreementId == manual.Id).OrderBy(p => p.Id).ToListAsync();
+Expect(installments.Count == 2 && installments.Sum(p => p.Amount) == 5000, "Deposit installments not preserved.");
+Expect(!await db.Invoices.AnyAsync(i => i.LeaseAgreementId == manual.Id), "Deposit counted as invoice revenue.");
+await RejectPhase3(() => ops.RecordDepositAsync("owner", manual.Id, 1, "D-over2", "Cash", today));
+await RejectPhase3(() => ops.AcknowledgeAsync("two", installments[0].Id, "deposit"));
+await ops.AcknowledgeAsync("phase2-tenant", manual.Id, "initial");
+await ops.AcknowledgeAsync("phase2-tenant", installments[0].Id, "deposit");
+await ops.AcknowledgeAsync("phase2-tenant", installments[0].Id, "deposit");
+Expect(await db.DepositPayments.AnyAsync(p => p.Id == installments[0].Id && p.TenantAcknowledgedUtc != null), "Deposit acknowledgement missing.");
+Expect(await Phase2Desk("two","Tenant").PaymentRecord(installments[0].Id,"deposit") is NotFoundResult, "Deposit record leaked.");
+Expect(await Phase2Desk("phase2-tenant","Tenant").PaymentRecord(installments[0].Id,"deposit") is ViewResult, "Deposit record unavailable.");
+var offlineBill = new RentInvoice { LeaseAgreementId = manual.Id, Month = new DateOnly(today.Year,today.Month,1),
+    DueDate = today, Charges = [new InvoiceCharge { Description = "Rent", Amount = 10000 }] };
+db.Add(offlineBill);
+await db.SaveChangesAsync();
+var offlineBillId = offlineBill.Id;
+await RejectPhase3(() => ops.ConfirmAsync("owner", offlineBillId, 100, "D-2000", "Cash", today));
+await RejectPhase3(() => ops.ConfirmAsync("owner", offlineBillId, 100, "I-invalid", "Invalid", today));
+await RejectPhase3(() => ops.ConfirmAsync(secondOwner.Id, offlineBillId, 100, "I-other", "Cash", today));
+await ops.ConfirmAsync("owner", offlineBillId, 4000, "I-4000", "Cash", today);
+await RejectPhase3(() => ops.ConfirmAsync("owner", offlineBillId, 4000, "I-4000", "Cash", today));
+await RejectPhase3(() => ops.ConfirmAsync("owner", offlineBillId, 6001, "I-over", "Cash", today));
+await ops.ConfirmAsync("owner", offlineBillId, 6000, "I-6000", "Bank transfer", today);
+db.ChangeTracker.Clear();
+var paidOfflineBill = await db.Invoices.AsNoTracking().Include(i => i.Charges).Include(i => i.Payments).SingleAsync(i => i.Id == offlineBillId);
+Expect(paidOfflineBill.Balance == 0 && paidOfflineBill.Payments.Count == 2, "Partial payment balance incorrect.");
+var receiptId = paidOfflineBill.Payments.First(p => p.Reference == "I-4000").Id;
+await RejectPhase3(() => ops.AcknowledgeAsync("two", receiptId, "invoice"));
+await ops.AcknowledgeAsync("phase2-tenant", receiptId, "invoice");
+Expect(await Phase2Desk("owner","PropertyOwner").PaymentRecord(receiptId,"invoice") is ViewResult, "Owner payment record unavailable.");
+Expect(await Phase2Desk("two","Tenant").PaymentRecord(receiptId,"invoice") is NotFoundResult, "Invoice payment record leaked.");
+// Phase 3.1: use the same calendar-day rules in manual and automatic invoices.
+{
+    var sample = new LeaseAgreement { StartDate = new DateOnly(2026, 12, 13), DueDay = 5,
+        MonthlyRent = 30000m, ProrateFirstMonth = true };
+    Expect(LeaseBilling.RentForMonth(sample, sample.StartDate) == 18387.10m &&
+        LeaseBilling.DueForMonth(sample, sample.StartDate) == new DateOnly(2026, 12, 13),
+        "December first-month rent or due date is wrong.");
+    Expect(LeaseBilling.RentForMonth(sample, new DateOnly(2027, 1, 1)) == 30000m &&
+        LeaseBilling.DueForMonth(sample, new DateOnly(2027, 1, 1)) == new DateOnly(2027, 1, 5),
+        "Normal monthly rent was prorated or shifted.");
+    sample.ProrateFirstMonth = false;
+    Expect(LeaseBilling.RentForMonth(sample, sample.StartDate) == 30000m &&
+        LeaseBilling.DueForMonth(sample, sample.StartDate) == sample.StartDate, "Full first month incorrectly billed.");
+    sample.ProrateFirstMonth = null;
+    Expect(LeaseBilling.RentForMonth(sample, sample.StartDate) == 30000m, "Legacy rent changed.");
+    sample.ProrateFirstMonth = true;
+    sample.StartDate = new DateOnly(2028, 2, 29);
+    sample.MonthlyRent = 29000m;
+    Expect(LeaseBilling.RentForMonth(sample, sample.StartDate) == 1000m, "Leap day proration incorrect.");
+    sample.StartDate = new DateOnly(2027, 2, 1);
+    Expect(LeaseBilling.RentForMonth(sample, sample.StartDate) == 29000m &&
+        LeaseBilling.DueForMonth(sample, sample.StartDate) == new DateOnly(2027, 2, 5),
+        "First-day lease must retain the regular due day and full rent.");
+
+    db.ChangeTracker.Clear();
+    var currentMonth = LeaseBilling.MonthOf(today);
+    var firstMonth = currentMonth.AddMonths(-1);
+    var start = firstMonth.AddDays(12);
+    var plan = await db.AccountingPlanForAsync("owner");
+    plan.AccessFrom = firstMonth.AddMonths(-1);
+    plan.AccessThrough = today.AddMonths(1);
+    await db.SaveChangesAsync();
+
+    async Task<int> NewBillingLease(string suffix, bool prorated)
+    {
+        var newUnit = new RentalUnit { UnitNumber = "phase31-" + suffix, FloorId = unit.FloorId };
+        var newTenant = "phase31-" + suffix;
+        db.Add(newUnit);
+        db.Users.Add(new ApplicationUser { Id = newTenant, FullName = newTenant });
+        db.UserRoles.Add(new IdentityUserRole<string> { UserId = newTenant, RoleId = "Tenant" });
+        await db.SaveChangesAsync();
+        await ops.StartAsync("owner", newUnit.Id, newTenant, start, 30000m, 0, 5,
+            new OfflineLeaseDetails(null, null, null, null, null, null, prorated));
+        db.ChangeTracker.Clear();
+        var created = await db.Leases.SingleAsync(l => l.UnitId == newUnit.Id);
+        Expect(created.ProrateFirstMonth == prorated, "First-month policy was not persisted.");
+        return created.Id;
+    }
+
+    var manualBillingId = await NewBillingLease("manual", true);
+    var expectedRent = RentalBooking.ProratedRent(30000m, start);
+    await RejectPhase3(() => ops.BillAsync("owner", manualBillingId, firstMonth.AddMonths(-1), 0, 0, 0, 0));
+    await RejectPhase3(() => ops.BillAsync("owner", manualBillingId, currentMonth.AddMonths(1), 0, 0, 0, 0));
+    await ops.BillAsync("owner", manualBillingId, firstMonth, 500, 1000, 1500, 500);
+    await RejectPhase3(() => ops.BillAsync("owner", manualBillingId, firstMonth, 0, 0, 0, 0));
+    await ops.BillAsync("owner", manualBillingId, currentMonth, 0, 0, 0, 0);
+    var manualBills = await db.Invoices.AsNoTracking().Include(i => i.Charges)
+        .Where(i => i.LeaseAgreementId == manualBillingId).OrderBy(i => i.Month).ToListAsync();
+    Expect(manualBills.Count == 2 && manualBills[0].DueDate == start &&
+        manualBills[0].Charges.Single(c => c.Description == "Rent").Amount == expectedRent &&
+        manualBills[0].Balance == expectedRent + 3500m && manualBills[1].Balance == 30000m &&
+        manualBills[1].DueDate == currentMonth.AddDays(4), "Manual billing periods or utility amounts incorrect.");
+
+    var automaticId = await NewBillingLease("automatic", true);
+    var automaticLease = await db.Leases.SingleAsync(l => l.Id == automaticId);
+    automaticLease.NextRentInvoiceMonth = firstMonth.AddMonths(-1);
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+    await RecurringRent.IssueAsync(db, today, default, leaseId: automaticId);
+    await RecurringRent.IssueAsync(db, today, default, leaseId: automaticId);
+    var automaticBills = await db.Invoices.AsNoTracking().Include(i => i.Charges)
+        .Where(i => i.LeaseAgreementId == automaticId).OrderBy(i => i.Month).ToListAsync();
+    Expect(automaticBills.Count == 2 && automaticBills[0].Month == firstMonth &&
+        automaticBills[0].DueDate == start && automaticBills[0].Balance == expectedRent &&
+        automaticBills[1].Balance == 30000m && automaticBills[1].DueDate == currentMonth.AddDays(4),
+        "Automatic billing diverged from manual billing, duplicated a bill or billed before move-in.");
+
+    var fullId = await NewBillingLease("full", false);
+    await ops.BillAsync("owner", fullId, firstMonth, 0, 0, 0, 0);
+    var fullBill = await db.Invoices.AsNoTracking().Include(i => i.Charges).SingleAsync(i => i.LeaseAgreementId == fullId);
+    Expect(fullBill.Balance == 30000m && fullBill.DueDate == start, "Full first-month billing option failed.");
+    await ops.EndAsync("owner", fullId, currentMonth.AddDays(-1));
+    await RejectPhase3(() => ops.BillAsync("owner", fullId, currentMonth, 0, 0, 0, 0));
+
+    var previousPaid = await db.Invoices.AsNoTracking().Include(i => i.Charges).Include(i => i.Payments)
+        .SingleAsync(i => i.Id == offlineBillId);
+    Expect(previousPaid.Balance == 0 && previousPaid.Charges.Sum(c => c.Amount) == 10000m &&
+        previousPaid.Payments.Count == 2, "Existing paid invoice was rewritten.");
+}
+Console.WriteLine("Booking, lease recording, offline accounting and Phase 3.1 billing tests passed.");
 
 sealed class FakeGateway : HttpMessageHandler
 {

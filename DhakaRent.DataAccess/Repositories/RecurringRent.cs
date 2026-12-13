@@ -23,18 +23,23 @@ public static class RecurringRent
             var firstCoveredMonth = new DateOnly(start.Year, start.Month, 1);
             var month = lease.NextRentInvoiceMonth!.Value;
             if (month < firstCoveredMonth) month = firstCoveredMonth;
+            var leaseStartMonth = LeaseBilling.MonthOf(lease.StartDate);
+            if (month < leaseStartMonth) month = leaseStartMonth;
             while (month <= today && (lease.ConfirmedMoveOut == null || month <= lease.ConfirmedMoveOut))
             {
                 if (!await db.OccupancyInvoices.AnyAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month, cancellation))
                 {
+                    var terms = await db.Set<RentalBooking>().AsNoTracking().SingleOrDefaultAsync(b => b.CombinedMoveIn && b.LeaseId == lease.Id, cancellation);
+                    // Handover creates the paid first invoice. Never recreate it as unpaid if missing.
+                    // Keep the cursor on this month for reconciliation; do not block other leases.
+                    if (terms != null && month == leaseStartMonth) break;
                     var invoice = new RentInvoice
                     {
                         LeaseAgreementId = lease.Id,
                         Month = month,
-                        DueDate = month.AddDays(lease.DueDay - 1),
-                        Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }]
+                        DueDate = LeaseBilling.DueForMonth(lease, month),
+                        Charges = [new InvoiceCharge { Description = "Rent", Amount = LeaseBilling.RentForMonth(lease, month) }]
                     };
-                    var terms = await db.Set<RentalBooking>().AsNoTracking().SingleOrDefaultAsync(b => b.CombinedMoveIn && b.LeaseId == lease.Id, cancellation);
                     if (terms != null) invoice.Charges.AddRange(terms.UtilityCharges());
                     var shares = await db.Set<SharedCharge>().Where(s => s.LeaseAgreementId == lease.Id && s.Month == month).ToListAsync(cancellation);
                     invoice.Charges.AddRange(shares.Select(s => new InvoiceCharge { Description = $"Shared building expense #{s.OperatingExpenseId}", Amount = s.Amount }));

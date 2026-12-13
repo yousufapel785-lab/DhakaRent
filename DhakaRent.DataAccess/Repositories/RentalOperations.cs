@@ -14,13 +14,37 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
     public Task<List<LeaseAgreement>> GetLeasesAsync(string userId, bool owner) =>
         (owner ? Owned(userId) : db.Leases.Where(l => l.TenantId == userId)).AsNoTracking().AsSplitQuery()
         .Include(l => l.Unit.Floor.Building).Include(l => l.Invoices).ThenInclude(i => i.Charges)
-        .Include(l => l.Invoices).ThenInclude(i => i.Payments).Include(l => l.Tickets)
+        .Include(l => l.Invoices).ThenInclude(i => i.Payments).Include(l => l.Tickets).Include(l => l.DepositPayments)
         .OrderByDescending(l => l.StartDate).ThenByDescending(l => l.Id).ToListAsync();
 
-    public async Task StartAsync(string ownerId, int unitId, string tenantId, DateOnly start, decimal rent, decimal deposit, int dueDay)
+    public async Task StartAsync(string ownerId, int unitId, string tenantId, DateOnly start, decimal rent, decimal deposit, int dueDay, OfflineLeaseDetails? details = null)
     {
         Money(rent, true);
         Money(deposit);
+        var obligations = details?.DepositObligations?.Trim();
+        var method = details?.PaymentMethod?.Trim();
+        var reference = details?.PaymentReference?.Trim();
+        var received = details?.DepositReceived;
+        var receivedOn = details?.ReceivedOn;
+        if (details?.AgreedUntil is DateOnly until && (until < start || until == DateOnly.MaxValue))
+            throw new ArgumentException("Choose an agreed end date on or after the lease start date.");
+        if (obligations?.Length > 500)
+            throw new ArgumentException("Enter at most 500 characters for deposit obligations.");
+        if (received.HasValue)
+        {
+            Money(received.Value);
+            if (received.Value > deposit)
+                throw new ArgumentException("The deposit received cannot exceed the agreed deposit.");
+        }
+        if (received > 0)
+        {
+            if (method is not ("Cash" or "bKash" or "Nagad" or "Bank transfer" or "Other") ||
+                string.IsNullOrWhiteSpace(reference) || reference.Length > 100 ||
+                !receivedOn.HasValue || receivedOn.Value == default || receivedOn.Value > Today)
+                throw new ArgumentException("For a received deposit, select a method, enter a receipt or transfer reference and a valid payment date up to today.");
+        }
+        else if (!string.IsNullOrWhiteSpace(method) || !string.IsNullOrWhiteSpace(reference) || receivedOn.HasValue)
+            throw new ArgumentException("Enter a positive received deposit before adding its payment details.");
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         if (await db.UnresolvedDemoHomes.AnyAsync(b => b.UnitId == unitId) || await db.TenantHasHomeAsync(tenantId, start) ||
             await db.Leases.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.EndDate == null))
@@ -39,12 +63,23 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
             StartDate = start,
             MonthlyRent = rent,
             Deposit = deposit,
-            DueDay = dueDay
+            DueDay = dueDay,
+            ProrateFirstMonth = details?.ProrateFirstMonth ?? false,
+            AgreedUntil = details?.AgreedUntil,
+            DepositObligations = string.IsNullOrWhiteSpace(obligations) ? null : obligations,
+            OfflineDepositReceived = received,
+            OfflineDepositMethod = received > 0 ? method : null,
+            OfflineDepositReference = received > 0 ? reference : null,
+            OfflineDepositReceivedOn = received > 0 ? receivedOn : null,
+            OfflineDepositRecordedUtc = received.HasValue ? DateTime.UtcNow : null
         };
         db.Leases.Add(lease);
         unit.OccupancyStatus = UnitOccupancyStatus.Occupied;
         await db.SaveChangesAsync();
-        db.Add(new RentalNotice { UserId = tenantId, EventKey = $"lease-{lease.Id}-started", Message = $"Lease #{lease.Id} recorded for unit {unit.UnitNumber}." });
+        db.AuditEvents.Add(new AuditEvent { ActorId = ownerId, Action = "Offline lease recorded", Resource = $"Lease/{lease.Id}" });
+        if (received.HasValue)
+            db.AuditEvents.Add(new AuditEvent { ActorId = ownerId, Action = "Initial offline deposit recorded", Resource = $"Lease/{lease.Id}" });
+        db.Add(new RentalNotice { UserId = tenantId, EventKey = $"lease-{lease.Id}-started", Message = $"Lease #{lease.Id} recorded for unit {unit.UnitNumber}. Review the lease record and deposit details." });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
     }
@@ -70,9 +105,11 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
             .SingleOrDefaultAsync(i => i.LeaseAgreementId == lease.Id && i.Month == month);
         if (final == null)
         {
-            final = new RentInvoice { LeaseAgreementId = lease.Id, Month = month, DueDate = month.AddDays(9),
-                Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }] };
             var terms = await db.Set<RentalBooking>().SingleOrDefaultAsync(b => b.CombinedMoveIn && b.LeaseId == lease.Id);
+            if (terms != null && month == LeaseBilling.MonthOf(lease.StartDate))
+                throw new ArgumentException("The original move-in invoice is missing. Reconcile the booking before issuing or settling first rent.");
+            final = new RentInvoice { LeaseAgreementId = lease.Id, Month = month, DueDate = LeaseBilling.DueForMonth(lease, month),
+                Charges = [new InvoiceCharge { Description = "Rent", Amount = LeaseBilling.RentForMonth(lease, month) }] };
             if (terms != null) final.Charges.AddRange(terms.UtilityCharges());
             var shares = await db.Set<SharedCharge>().Where(c => c.LeaseAgreementId == lease.Id && c.Month == month).ToListAsync();
             foreach (var c in shares) final.Charges.Add(new InvoiceCharge { Description = $"Shared building expense #{c.OperatingExpenseId}", Amount = c.Amount });
@@ -129,6 +166,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         if (existing != null && (!lease.LastMonthPrepaid || existing.UtilitiesPosted))
             throw new ArgumentException("An invoice already exists for this month.");
         var combined = await db.Set<RentalBooking>().AnyAsync(b => b.LeaseId == leaseId && b.CombinedMoveIn);
+        if (combined && existing == null && month == LeaseBilling.MonthOf(lease.StartDate))
+            throw new ArgumentException("The original move-in invoice is missing. Reconcile the booking before issuing first rent.");
         if (combined && existing != null)
         {
             if (await db.Payments.AnyAsync(p => p.RentInvoiceId == existing.Id) ||
@@ -136,8 +175,8 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
                 throw new ArgumentException("Utilities cannot be changed after payment or checkout has started.");
             existing.Charges.RemoveAll(c => c.Description is "Water" or "Gas" or "Electricity" or "Service fee");
         }
-        var invoice = existing ?? new RentInvoice { LeaseAgreementId = leaseId, Month = month, DueDate = month.AddDays(lease.DueDay - 1),
-            Charges = [new InvoiceCharge { Description = "Rent", Amount = lease.MonthlyRent }] };
+        var invoice = existing ?? new RentInvoice { LeaseAgreementId = leaseId, Month = month, DueDate = LeaseBilling.DueForMonth(lease, month),
+            Charges = [new InvoiceCharge { Description = "Rent", Amount = LeaseBilling.RentForMonth(lease, month) }] };
         foreach (var (label, amount) in new[] { ("Water", water), ("Gas", gas), ("Electricity", power), ("Service fee", service) })
         {
             Money(amount);
@@ -170,27 +209,112 @@ public class RentalOperations(ApplicationDbContext db) : IRentalOperations
         if (transaction != null) await transaction.CommitAsync();
     }
 
-    public async Task ConfirmAsync(string ownerId, int invoiceId, decimal amount, string reference)
+    public async Task ConfirmAsync(string ownerId, int invoiceId, decimal amount, string reference, string method, DateOnly receivedOn)
     {
         Money(amount, true);
-        reference = reference?.Trim() ?? "";
-        if (reference.Length is < 1 or > 100) throw new ArgumentException("Enter a payment reference of up to 100 characters.");
+        reference = PaymentDetails(reference, method, receivedOn);
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
         if (await Owned(ownerId).AnyAsync(l => l.Invoices.Any(i => i.Id == invoiceId)))
             await RentLateFees.AssessAsync(db, Today, default, invoice: invoiceId);
         var invoice = await db.Invoices.Include(i => i.Charges).Include(i => i.Payments)
             .SingleOrDefaultAsync(i => i.Id == invoiceId && i.Lease.Unit.Floor.Building.OwnerId == ownerId);
         if (invoice == null || amount > invoice.Balance || invoice.Payments.Any(p => p.Reference.Equals(reference, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Check the balance and use a new reference for each confirmed payment.");
-        invoice.Payments.Add(new ManualPayment { ConfirmedBy = ownerId, Amount = amount, Reference = reference });
+        if (await OfflineReferenceUsed(invoice.LeaseAgreementId, reference))
+            throw new ArgumentException("This offline receipt reference is already recorded on this lease.");
+        if (await db.Set<TenancyPayment>().AnyAsync(p => p.RentInvoiceId == invoiceId &&
+            (p.Status == TenancyPaymentStatus.Open || p.Status == TenancyPaymentStatus.Review)))
+            throw new ArgumentException("An online checkout is unresolved. Check its status before recording offline money.");
+        invoice.Payments.Add(new ManualPayment { ConfirmedBy = ownerId, Amount = amount, Reference = reference,
+            OfflineMethod = method, OfflineReceivedOn = receivedOn });
         invoice.Revision = Guid.NewGuid();
         var tenantId = await db.Leases.Where(l => l.Id == invoice.LeaseAgreementId).Select(l => l.TenantId).SingleAsync();
         db.Add(new RentalNotice
         {
             UserId = tenantId,
             EventKey = $"payment-{invoice.Revision:N}",
-            Message = $"Payment of ৳{amount:N2} confirmed for invoice #{invoice.Id}. Your receipt is available."
+            Message = $"Owner recorded ৳{amount:N2} for invoice #{invoice.Id}. Review and acknowledge the payment if correct."
         });
+        db.AuditEvents.Add(new AuditEvent { ActorId = ownerId, Action = "Offline invoice payment recorded", Resource = $"Invoice/{invoiceId}" });
         await db.SaveChangesAsync();
+        if (tx != null) await tx.CommitAsync();
+    }
+
+    public async Task RecordDepositAsync(string ownerId, int leaseId, decimal amount, string reference, string method, DateOnly receivedOn)
+    {
+        Money(amount, true);
+        reference = PaymentDetails(reference, method, receivedOn);
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        var lease = await Owned(ownerId).Include(l => l.DepositPayments)
+            .SingleOrDefaultAsync(l => l.Id == leaseId && l.EndDate == null && !l.LastMonthPrepaid);
+        if (lease == null || !lease.OfflineDepositReceived.HasValue)
+            throw new ArgumentException("Choose an active offline lease with a known initial deposit.");
+        if (amount > lease.Deposit - lease.OfflineDepositReceived.Value - lease.DepositPayments.Sum(p => p.Amount))
+            throw new ArgumentException("The received amount exceeds the remaining agreed deposit.");
+        if (await OfflineReferenceUsed(lease.Id, reference))
+            throw new ArgumentException("Use a new receipt reference for each deposit payment.");
+        var payment = new DepositPayment { Amount = amount, Method = method, Reference = reference,
+            ReceivedOn = receivedOn, RecordedBy = ownerId };
+        lease.DepositPayments.Add(payment);
+        lease.TermRevision++;
+        db.AuditEvents.Add(new AuditEvent { ActorId = ownerId, Action = "Additional deposit recorded", Resource = $"Lease/{leaseId}" });
+        db.Add(new RentalNotice { UserId = lease.TenantId, EventKey = $"deposit-{leaseId}-{lease.TermRevision}",
+            Message = $"Owner recorded additional deposit of ৳{amount:N2} on lease #{leaseId}. Review and acknowledge if correct." });
+        await db.SaveChangesAsync();
+        if (tx != null) await tx.CommitAsync();
+    }
+
+    public async Task AcknowledgeAsync(string tenantId, int id, string kind)
+    {
+        var now = DateTime.UtcNow;
+        if (kind == "initial")
+        {
+            var lease = await db.Leases.SingleOrDefaultAsync(l => l.Id == id && l.TenantId == tenantId &&
+                !l.LastMonthPrepaid && l.OfflineDepositReceived > 0);
+            if (lease == null) throw new ArgumentException("Payment is unavailable.");
+            if (lease.OfflineDepositAcknowledgedUtc.HasValue) return;
+            lease.OfflineDepositAcknowledgedUtc = now;
+            lease.TermRevision++;
+        }
+        else if (kind == "deposit")
+        {
+            var p = await db.DepositPayments.SingleOrDefaultAsync(p => p.Id == id && p.Lease.TenantId == tenantId);
+            if (p == null) throw new ArgumentException("Payment is unavailable.");
+            if (p.TenantAcknowledgedUtc.HasValue) return;
+            p.TenantAcknowledgedUtc = now;
+        }
+        else if (kind == "invoice")
+        {
+            var p = await db.Payments.SingleOrDefaultAsync(p => p.Id == id && p.Invoice.Lease.TenantId == tenantId && p.OfflineMethod != null);
+            if (p == null) throw new ArgumentException("Payment is unavailable.");
+            if (p.TenantAcknowledgedUtc.HasValue) return;
+            p.TenantAcknowledgedUtc = now;
+        }
+        else throw new ArgumentException("Unknown payment type.");
+        db.AuditEvents.Add(new AuditEvent { ActorId = tenantId, Action = "Offline payment acknowledged", Resource = $"{kind}/{id}" });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<bool> OfflineReferenceUsed(int leaseId, string reference)
+    {
+        var normalized = reference.ToUpperInvariant();
+        return await db.Leases.AnyAsync(l => l.Id == leaseId && l.OfflineDepositReference != null &&
+                   l.OfflineDepositReference.ToUpper() == normalized) ||
+               await db.DepositPayments.AnyAsync(p => p.LeaseAgreementId == leaseId && p.Reference.ToUpper() == normalized) ||
+               await db.Payments.AnyAsync(p => p.Invoice.LeaseAgreementId == leaseId &&
+                   p.OfflineMethod != null && p.Reference.ToUpper() == normalized);
+    }
+
+    private static string PaymentDetails(string reference, string method, DateOnly receivedOn)
+    {
+        reference = reference?.Trim() ?? "";
+        if (reference.Length is < 1 or > 100 ||
+            method is not ("Cash" or "bKash" or "Nagad" or "Bank transfer" or "Other") ||
+            receivedOn == default || receivedOn > Today)
+            throw new ArgumentException("Enter a payment method, unique receipt reference (up to 100 characters), and a valid payment date up to today.");
+        return reference;
     }
 
     public Task<ManualPayment?> ReceiptAsync(string actorId, int paymentId) =>

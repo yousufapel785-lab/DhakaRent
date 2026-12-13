@@ -31,8 +31,27 @@
             <label>Registered tenant email<input required type="email" name="tenantEmail" /></label>
             <label>Start date<input required type="date" name="start" max="@today" /></label>
             <label>Monthly rent (৳)<input required type="number" name="rent" step=".01" min=".01" /></label>
-            <label>Deposit (৳)<input required type="number" name="deposit" value="0" step=".01" min="0" /></label>
+            <label>First month billing policy<select required name="firstMonthBilling" class="form-select">
+                <option value="">Choose agreed policy</option>
+                <option value="Prorated">Prorated — from start date to month end</option>
+                <option value="Full">Full calendar month</option>
+            </select></label>
+            <p class="small">First month's rent is due on the later of the lease start date and regular due day. Later months use the regular rent and due day. Utilities are entered separately.</p>
+            <label>Agreed deposit (৳)<input required type="number" name="deposit" value="0" step=".01" min="0" /></label>
             <label>Rent due day<input required type="number" name="dueDay" min="1" max="28" value="5" /></label>
+            <label>Agreed end date (optional)<input type="date" name="agreedUntil" /></label>
+            <label>Deposit obligations / agreed terms<textarea name="depositObligations" maxlength="500"></textarea></label>
+            <fieldset class="border rounded p-3 mb-2">
+                <legend class="h6">Initial offline deposit receipt (optional)</legend>
+                <p class="small">Only record money actually received. Leave the amount blank if unknown, or enter 0 if none was received. This is not monthly rent.</p>
+                <label>Deposit actually received (৳)<input type="number" name="depositReceived" step=".01" min="0" /></label>
+                <label>Payment method<select name="paymentMethod" class="form-select">
+                    <option value="">Choose if money was received</option>
+                    @foreach (var method in new[] { "Cash", "bKash", "Nagad", "Bank transfer", "Other" }) { <option value="@method">@method</option> }
+                </select></label>
+                <label>Receipt or transfer reference<input name="paymentReference" maxlength="100" /></label>
+                <label>Actual payment date<input type="date" name="receivedOn" max="@today" /></label>
+            </fieldset>
             <button class="btn btn-primary">Start lease</button>
         </form>
     </details>
@@ -50,7 +69,57 @@
         <section class="card card-body mb-3">
             <h3 id="lease-@lease.Id">Unit @lease.Unit.UnitNumber · Lease #@lease.Id</h3>
             <p>@lease.StartDate.ToString("dd MMM yyyy") – @(lease.EndDate?.ToString("dd MMM yyyy") ?? "Active") · Rent ৳@lease.MonthlyRent.ToString("N2") · @(lease.LastMonthPrepaid ? "Final month prepaid" : "Deposit") ৳@lease.Deposit.ToString("N2") · Due day @lease.DueDay</p>
-            <p><a asp-controller="Documents" asp-action="Index" asp-route-leaseId="@lease.Id">Lease documents</a></p>
+            <p>First month billing: @LeaseBilling.FirstMonthPolicyLabel(lease)</p>
+            <p><a asp-action="Agreement" asp-route-id="@lease.Id">View / print lease record</a> · <a asp-controller="Documents" asp-action="Index" asp-route-leaseId="@lease.Id">Lease documents</a></p>
+            @if (!lease.LastMonthPrepaid && lease.OfflineDepositReceived.HasValue)
+            {
+                <p>Initial deposit received (owner-reported): ৳@lease.OfflineDepositReceived.Value.ToString("N2")
+                    @if (lease.OfflineDepositReceived > 0) { <span> · @lease.OfflineDepositMethod · @lease.OfflineDepositReference · @(lease.OfflineDepositReceivedOn?.ToString("dd MMM yyyy"))</span> }
+                </p>
+                @if (lease.OfflineDepositReceived > 0)
+                {
+                    <p><a asp-action="PaymentRecord" asp-route-kind="initial" asp-route-id="@lease.Id">Print initial deposit record</a>
+                    · @(lease.OfflineDepositAcknowledgedUtc.HasValue ? "Tenant acknowledged" : "Awaiting tenant acknowledgement")</p>
+                    @if (!owner && !lease.OfflineDepositAcknowledgedUtc.HasValue)
+                    {
+                        <form asp-action="Acknowledge" method="post">
+                            <input type="hidden" name="id" value="@lease.Id" /><input type="hidden" name="kind" value="initial" />
+                            <button class="btn btn-outline-primary">Acknowledge initial deposit (if correct)</button>
+                        </form>
+                    }
+                }
+                var totalDeposit = lease.OfflineDepositReceived.Value + lease.DepositPayments.Sum(p => p.Amount);
+                var remainingDeposit = Math.Max(0, lease.Deposit - totalDeposit);
+                <p><strong>Deposit received:</strong> ৳@totalDeposit.ToString("N2") · <strong>Remaining deposit:</strong> ৳@remainingDeposit.ToString("N2")</p>
+                @foreach (var p in lease.DepositPayments.OrderByDescending(p => p.ReceivedOn).ThenByDescending(p => p.Id))
+                {
+                    <p>Additional deposit ৳@p.Amount.ToString("N2") · @p.Method · @p.Reference · @p.ReceivedOn.ToString("dd MMM yyyy")
+                    · @(p.TenantAcknowledgedUtc.HasValue ? "Tenant acknowledged" : "Awaiting tenant acknowledgement")
+                    · <a asp-action="PaymentRecord" asp-route-kind="deposit" asp-route-id="@p.Id">Print deposit record</a></p>
+                    @if (!owner && !p.TenantAcknowledgedUtc.HasValue)
+                    {
+                        <form asp-action="Acknowledge" method="post">
+                            <input type="hidden" name="id" value="@p.Id" /><input type="hidden" name="kind" value="deposit" />
+                            <button class="btn btn-outline-primary">Acknowledge deposit (if correct)</button>
+                        </form>
+                    }
+                }
+                @if (owner && lease.EndDate == null && remainingDeposit > 0)
+                {
+                    <details><summary>Record additional deposit</summary>
+                        <form asp-action="RecordDeposit" method="post" class="desk-form">
+                            <input type="hidden" name="leaseId" value="@lease.Id" />
+                            <label>Amount received (৳)<input required name="amount" type="number" min=".01" max="@remainingDeposit" step=".01" /></label>
+                            <partial name="_OfflinePaymentFields" />
+                            <button class="btn btn-primary">Record received deposit</button>
+                        </form>
+                    </details>
+                }
+            }
+            else if (!lease.LastMonthPrepaid)
+            {
+                <p>Initial deposit amount received is unknown. Do not assume it is zero. Additional deposit recording requires a known initial receipt.</p>
+            }
             @if (lease.LastMonthPrepaid)
             {
                 <p>Prepaid final month · ৳@lease.Deposit.ToString("N2") · Utilities are billed separately on the same monthly invoice.</p>
@@ -99,7 +168,11 @@
                 <details><summary>@(lease.LastMonthPrepaid ? "Add monthly utilities to rent invoice" : "Issue monthly invoice")</summary>
                     <form asp-action="Bill" method="post" class="desk-form">
                         <input type="hidden" name="leaseId" value="@lease.Id" />
-                        <label>Billing month<input required type="month" name="month" value="@(today[..7])" /></label>
+                        <label>Billing month<input required type="month" name="month" value="@(today[..7])" min="@(lease.StartDate.ToString("yyyy-MM"))" max="@(today[..7])" /></label>
+                        @if (!lease.LastMonthPrepaid && !lease.Invoices.Any(i => i.Month == LeaseBilling.MonthOf(lease.StartDate)))
+                        {
+                            <p class="small">New first-month invoice: rent ৳@(LeaseBilling.RentForMonth(lease, lease.StartDate).ToString("N2")) · due @(LeaseBilling.DueForMonth(lease, lease.StartDate).ToString("dd MMM yyyy")). Existing invoices are not recalculated.</p>
+                        }
                         @foreach (var charge in new[]{"Water","Gas","Electricity","Service"})
                         {
                             <label>@charge (৳)<input required type="number" name="@charge" value="0" step=".01" min="0" /></label>
@@ -128,15 +201,33 @@
                 {
                     <a asp-controller="Bookings" asp-action="Details" asp-route-id="@bookingId" asp-fragment="@($"invoice-{bill.Id}")">@(owner ? "View payment history" : "View bill and pay online")</a>
                 }
-                <p>Due @bill.DueDate.ToString("dd MMM yyyy") · Balance ৳@bill.Balance.ToString("N2")</p>
+                <p>Due @bill.DueDate.ToString("dd MMM yyyy") · Billed ৳@bill.Charges.Sum(c => c.Amount).ToString("N2") · Received ৳@bill.Payments.Sum(p => p.Amount).ToString("N2") · Balance ৳@bill.Balance.ToString("N2")
+                · @(bill.Balance <= 0 ? "Paid" : bill.Payments.Any() ? "Partial" : "Unpaid")</p>
                 <ul>@foreach (var line in bill.Charges) { <li>@line.Description · ৳@line.Amount.ToString("N2")</li> }</ul>
-                @foreach (var payment in bill.Payments) { <p>Confirmed ৳@payment.Amount.ToString("N2") · <a asp-action="Receipt" asp-route-id="@payment.Id">Download receipt #@payment.Id</a></p> }
+                @foreach (var payment in bill.Payments.OrderByDescending(p => p.OfflineReceivedOn).ThenByDescending(p => p.Id))
+                {
+                    <p>Recorded ৳@payment.Amount.ToString("N2") · @(payment.OfflineMethod ?? (payment.ConfirmedBy == "SSLCOMMERZ" ? "SSLCOMMERZ" : "Legacy method not recorded"))
+                    · @(payment.OfflineReceivedOn?.ToString("dd MMM yyyy") ?? "Payment date not recorded") · @payment.Reference
+                    · <a asp-action="Receipt" asp-route-id="@payment.Id">Text receipt #@payment.Id</a>
+                    · <a asp-action="PaymentRecord" asp-route-kind="invoice" asp-route-id="@payment.Id">Print payment record</a></p>
+                    @if (payment.OfflineMethod != null)
+                    {
+                        <p>@(payment.TenantAcknowledgedUtc.HasValue ? "Tenant acknowledged" : "Awaiting tenant acknowledgement")</p>
+                        @if (!owner && !payment.TenantAcknowledgedUtc.HasValue)
+                        {
+                            <form asp-action="Acknowledge" method="post">
+                                <input type="hidden" name="id" value="@payment.Id" /><input type="hidden" name="kind" value="invoice" />
+                                <button class="btn btn-outline-primary">Acknowledge payment (if correct)</button>
+                            </form>
+                        }
+                    }
+                }
                 @if (owner && bill.Balance > 0)
                 {
                     <details><summary>Record a received payment</summary><form asp-action="Confirm" method="post" class="desk-form">
                         <input type="hidden" name="invoiceId" value="@bill.Id" />
                         <label>Amount received (৳)<input required type="number" step=".01" min=".01" max="@bill.Balance" name="amount" /></label>
-                        <label>Receipt or transfer reference<input required maxlength="100" name="reference" /></label>
+                        <partial name="_OfflinePaymentFields" />
                         <button class="btn btn-primary">Confirm received payment</button>
                     </form></details>
                 }

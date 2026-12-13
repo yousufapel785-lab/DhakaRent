@@ -1,0 +1,8 @@
+@{ var today = DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd"); }
+<label>Payment method<select required name="method" class="form-select">
+    <option value="">Choose method</option>
+    @foreach (var method in new[] { "Cash", "bKash", "Nagad", "Bank transfer", "Other" })
+    { <option value="@method">@method</option> }
+</select></label>
+<label>Receipt or transfer reference<input required maxlength="100" name="reference" /></label>
+<label>Actual payment date<input required type="date" name="receivedOn" value="@today" max="@today" /></label>
