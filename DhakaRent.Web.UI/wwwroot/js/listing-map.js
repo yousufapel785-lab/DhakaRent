@@ -88,3 +88,5 @@ for (const element of document.querySelectorAll(".listing-map")) {
         lon.addEventListener("change", update);
     }
 }
+
+

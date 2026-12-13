@@ -15,6 +15,7 @@ public class MonthlyPaymentsViewComponent(ApplicationDbContext db, SslCommerzGat
     {
         var tenant = HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
         var today = OwnerSubscription.Today;
+        //var today = new DateOnly(2026, 12, 29);
         var token = HttpContext.RequestAborted;
         if (tenant == null) return View(new List<MonthlyPayment>());
         if (await db.OccupancyLeases.AnyAsync(l => l.TenantId == tenant && l.LastMonthPrepaid && l.EndDate == null && l.NextRentInvoiceMonth <= today, token))

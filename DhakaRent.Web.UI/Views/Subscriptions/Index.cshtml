@@ -26,12 +26,17 @@ else
     var renewal = Model.Renewal!;
     var prior = Model.Access?.PreviousFrom <= today && Model.Access?.PreviousThrough >= today;
     <section class="card card-body mb-3">
-        <h2 class="h4">Rent accounting · ৳@OwnerSubscription.Price per calendar month</h2>
-        <p lang="bn">বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি। মাসের শেষ ৩ দিনে পরের ক্যালেন্ডার মাসের জন্য একবার ৳১৯৯ দিয়ে নবায়ন করতে পারবেন।</p>
+        <h2 class="h4">Rent accounting · ৳@OwnerSubscription.Price per 30 days</h2>
+        <p lang="bn">
+            বিজ্ঞাপন ও ভাড়াটিয়ার সঙ্গে যোগাযোগ ফ্রি।
+            ফ্রি ট্রায়াল অথবা বর্তমান সাবস্ক্রিপশনের মেয়াদ
+            শেষ হওয়ার ৩ দিন আগে ৳১৯৯ দিয়ে পরবর্তী
+            ৩০ দিনের জন্য নবায়ন করতে পারবেন।
+            মেয়াদ শেষ হওয়ার পরও নবায়ন করা যাবে।
+        </p>
         <p><strong>@DhakaRent.Web.UI.ViewModels.OwnerCoverage.Describe(prior ? Model.Access?.PreviousFrom : Model.Access?.AccessFrom, prior ? Model.Access?.PreviousThrough : Model.Access?.AccessThrough, today)</strong></p>
         <p role="status">@renewal.Message</p>
-        @if (renewal.CanPay && Model.Access?.AccessThrough >= renewal.Month)
-        { <p>Existing access runs through @Model.Access.AccessThrough?.ToString("dd MMM yyyy"). The ৳199 price covers the displayed calendar month, including any overlapping days.</p> }
+        
         @if (prior) { <p>Next coverage · @Model.Access?.AccessFrom?.ToString("dd MMM yyyy") through @Model.Access?.AccessThrough?.ToString("dd MMM yyyy")</p> }
         @if (Model.Access?.AccessThrough < today)
         { <p>You can still collect outstanding bills and download previous statements.</p> }
@@ -86,7 +91,23 @@ else
         @if (admin) { <p>@item.Name · @item.Email</p> }
         <p class="mb-1">@(p.GatewaySandbox.HasValue ? (p.GatewaySandbox.Value ? "SSLCOMMERZ sandbox" : "SSLCOMMERZ") : $"Merchant {p.Recipient?.Number}") · Submitted @p.SubmittedUtc.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p>
         @if (p.ReviewedUtc is DateTime reviewed) { <p class="small mb-1">Reviewed @reviewed.AddHours(6).ToString("dd MMM yyyy, HH:mm") (Dhaka)</p> }
-        @if (p.RenewalMonth is DateOnly target) { <p>Plan month · @target.ToString("MMMM yyyy")</p> }
+        @if (p.RenewalMonth is DateOnly target)
+        {
+            if (p.IsRollingRenewal)
+            {
+                <p>
+                    Renewal cycle ·
+                    @target.ToString("dd MMM yyyy")
+                </p>
+            }
+            else
+            {
+                <p>
+                    Plan month ·
+                    @target.ToString("MMMM yyyy")
+                </p>
+            }
+        }
         @if (p.Status == PaymentReview.Approved)
         { <p class="mb-0"><strong>Confirmed</strong> · Receipt #@p.Id · @p.PeriodStart?.ToString("dd MMM yyyy") through @p.PeriodEnd?.ToString("dd MMM yyyy")</p> }
         else if (p.GatewaySandbox.HasValue)
@@ -94,7 +115,11 @@ else
             <p>@(p.Status switch { PaymentReview.SandboxVerified => "Test payment verified", PaymentReview.OnHold => "On hold for gateway risk review", PaymentReview.Reconciliation => p.Reason, PaymentReview.Closed => "Checkout closed", _ => "Awaiting gateway confirmation" })</p>
             @if (Gateway.Enabled && Gateway.Sandbox == p.GatewaySandbox && p.Status != PaymentReview.SandboxVerified)
             {
-                @if (!admin && p.Status == PaymentReview.Checkout && (p.RenewalMonth == null || today < p.RenewalMonth) && Gateway.IsHostedUrl(p.CheckoutUrl))
+                @if (!admin && p.Status == PaymentReview.Checkout &&
+                    (p.IsRollingRenewal ||
+                    p.RenewalMonth == null ||
+                    today < p.RenewalMonth) &&
+                    Gateway.IsHostedUrl(p.CheckoutUrl))
                 { <a href="@p.CheckoutUrl">Resume checkout</a> }
                 <form asp-controller="SslPayment" asp-action="Check" method="post" data-check-payment><input type="hidden" name="id" value="@p.Id" />
                     <input type="hidden" name="page" value="@Model.Page" /><input type="hidden" name="search" value="@Model.Search" />
@@ -106,7 +131,7 @@ else
             @if (admin) { <p>Owner opened bKash instructions. Awaiting transaction ID.</p> }
             else
             {
-                @if (p.RenewalMonth > today)
+                @if (p.IsRollingRenewal || p.RenewalMonth > today)
                 { <p>বিকাশ অ্যাপে Payment বেছে মার্চেন্ট নম্বর <strong>@p.Recipient?.Number</strong>-এ ৳@p.Amount পাঠান।</p> }
                 else
                 { <p>The payment window has ended. Submit your receipt if you paid during the window.</p> }

@@ -39,20 +39,32 @@ public class SslPaymentController(ApplicationDbContext db, SslCommerzGateway gat
         var today = DateOnly.FromDateTime(now.AddHours(6));
         var existing = await payments.AsNoTracking().SingleOrDefaultAsync(p => p.TransactionId == reference);
         if (existing != null)
-            return existing.Status == PaymentReview.Checkout && (existing.RenewalMonth == null || today < existing.RenewalMonth) &&
+            return existing.Status == PaymentReview.Checkout &&
+                (existing.IsRollingRenewal ||
+                 existing.RenewalMonth == null ||
+                 today < existing.RenewalMonth) &&
                 gateway.IsHostedUrl(existing.CheckoutUrl)
-                ? Redirect(existing.CheckoutUrl!) : History();
+                ? Redirect(existing.CheckoutUrl!)
+                : History();
         var offer = await MonthlyRenewal.ForAsync(db, Actor, today);
         if (!offer.CanPay || offer.Month != renewalMonth) return History(offer.Message + " Refresh the plan before checkout.");
-        var payment = new AccountingPayment { TransactionId = reference, OwnerId = Actor, GatewaySandbox = gateway.Sandbox,
-            Status = PaymentReview.Checkout, RenewalMonth = offer.Month, SubmittedUtc = now };
+        var payment = new AccountingPayment
+        {
+            TransactionId = reference,
+            OwnerId = Actor,
+            GatewaySandbox = gateway.Sandbox,
+            Status = PaymentReview.Checkout,
+            RenewalMonth = offer.Month,
+            IsRollingRenewal = true,
+            SubmittedUtc = now
+        };
         db.Add(payment);
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException)
         {
             if (await payments.AnyAsync(p => p.TransactionId == reference ||
                 (p.OwnerId == Actor && p.RenewalMonth == offer.Month && p.Status != PaymentReview.Closed && p.Status != PaymentReview.Rejected)))
-                return History("A payment for this month already exists. Open Payment history to check it.");
+                return History("A payment for this renewal cycle already exists. Open Payment history to check it.");
             throw;
         }
 
