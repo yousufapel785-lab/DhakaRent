@@ -17,7 +17,7 @@ namespace DhakaRent.DataAccess.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -159,6 +159,9 @@ namespace DhakaRent.DataAccess.Migrations
                         .HasColumnType("nvarchar(2048)");
 
                     b.Property<bool?>("GatewaySandbox")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsRollingRenewal")
                         .HasColumnType("bit");
 
                     b.Property<string>("OwnerId")

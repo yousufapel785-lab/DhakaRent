@@ -19,39 +19,64 @@ public class OwnerSubscription
     [ConcurrencyCheck] public Guid Revision { get; set; } = Guid.NewGuid();
     public const int Price = 199;
     public const int Days = 30;
+    public const int RenewalLeadDays = 3;
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(6));
+    //public static DateOnly Today => new DateOnly(2026, 12, 29);
 
     public DateOnly Extend(DateOnly today)
     {
-        var start = AccessThrough >= today ? AccessThrough.Value.AddDays(1) : today;
-        if (AccessThrough == null || AccessThrough < today.AddDays(-1)) AccessFrom = today;
+        var start = AccessThrough >= today 
+            ? AccessThrough.Value.AddDays(1) 
+            : today;
+        if (AccessThrough == null || 
+            AccessThrough < today.AddDays(-1)) 
+            AccessFrom = today;
+        
         AccessThrough = start.AddDays(Days - 1);
         Revision = Guid.NewGuid();
         return start;
     }
 
+
     public void GrantPayment(AccountingPayment payment, DateOnly today)
     {
-        if (payment.RenewalMonth is not DateOnly start)
+        // New expiry-based 30-day subscription
+        if (payment.IsRollingRenewal)
         {
-            // Checkouts opened before calendar billing keep their original 30-day terms.
             payment.PeriodStart = Extend(today);
             payment.PeriodEnd = AccessThrough;
             return;
         }
+
+        // Preserve old 30-day payments
+        if (payment.RenewalMonth is not DateOnly start)
+        {
+            payment.PeriodStart = Extend(today);
+            payment.PeriodEnd = AccessThrough;
+            return;
+        }
+
+        // Preserve old calendar-month payments
         var end = start.AddMonths(1).AddDays(-1);
+
         payment.PeriodStart = start;
         payment.PeriodEnd = end;
-        if (AccessThrough >= end) return;
-        if (AccessThrough == null || AccessThrough < start.AddDays(-1))
+
+        if (AccessThrough >= end)
+            return;
+
+        if (AccessThrough == null ||
+            AccessThrough < start.AddDays(-1))
         {
             PreviousFrom = AccessFrom;
             PreviousThrough = AccessThrough;
             AccessFrom = start;
         }
+
         AccessThrough = end;
         Revision = Guid.NewGuid();
     }
+
 
     public List<SubscriptionMonth> Months { get; set; } = [];
 }
@@ -94,6 +119,8 @@ public class AccountingPayment
     [MaxLength(450)] public string? ReviewedBy { get; set; }
     public DateTime? ReviewedUtc { get; set; }
     [MaxLength(200)] public string? Reason { get; set; }
+    public bool IsRollingRenewal { get; set; }
+
     public DateOnly? RenewalMonth { get; set; }
     public DateOnly? PeriodStart { get; set; }
     public DateOnly? PeriodEnd { get; set; }

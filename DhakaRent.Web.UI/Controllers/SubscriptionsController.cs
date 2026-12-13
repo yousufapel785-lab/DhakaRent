@@ -29,6 +29,7 @@ public class SubscriptionsController(ApplicationDbContext db, TimeProvider? cloc
         var payments = db.Set<AccountingPayment>().AsNoTracking().Where(p => admin || p.OwnerId == Actor);
         var waiting = await payments.CountAsync(p => p.Status == PaymentReview.Pending);
         var today = DateOnly.FromDateTime(UtcNow.AddHours(6));
+        //var today = new DateOnly(2027, 1, 6);
         var monthUtc = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-6);
         var nextMonthUtc = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1).AddHours(-6);
         var totals = admin ? await payments.Where(p => p.Status == PaymentReview.Approved)
@@ -134,11 +135,21 @@ public class SubscriptionsController(ApplicationDbContext db, TimeProvider? cloc
     {
         var now = UtcNow;
         var offer = await MonthlyRenewal.ForAsync(db, Actor, DateOnly.FromDateTime(now.AddHours(6)));
-        if (!offer.CanPay || offer.Month != renewalMonth) return Message(offer.Message + " Refresh the plan to continue.", true);
+        if (!offer.CanPay || offer.Month != renewalMonth) 
+            return Message(offer.Message + " Refresh the plan to continue.", true);
         var currentRecipient = await db.Set<BillingRecipient>().OrderByDescending(r => r.Id).Select(r => (int?)r.Id).FirstOrDefaultAsync();
         if (recipientId != currentRecipient) return Message("Refresh to see the current merchant details.", true);
-        db.Add(new AccountingPayment { OwnerId = Actor, TransactionId = "BK" + Guid.NewGuid().ToString("N")[..26],
-            Status = PaymentReview.Checkout, RecipientId = recipientId, RenewalMonth = offer.Month, SubmittedUtc = now });
+
+        db.Add(new AccountingPayment
+        {
+            OwnerId = Actor,
+            TransactionId = "BK" + Guid.NewGuid().ToString("N")[..26],
+            Status = PaymentReview.Checkout,
+            RecipientId = recipientId,
+            RenewalMonth = offer.Month,
+            IsRollingRenewal = true,
+            SubmittedUtc = now
+        });
         return await Save("bKash payment opened. See the merchant instructions in Payment history.");
     }
 
@@ -165,14 +176,51 @@ public class SubscriptionsController(ApplicationDbContext db, TimeProvider? cloc
             || await db.Set<SubscriptionMonth>().AnyAsync(m => m.ConfirmedUtc != null && m.Reference != null &&
                 m.Reference.Trim().ToUpper() == transactionId))
             return Message("This transaction ID has already been submitted. Check your receipt before trying again.", true);
-        if (payment.Status == PaymentReview.Rejected && payment.RenewalMonth is DateOnly month)
+
+        if (payment.Status == PaymentReview.Rejected &&
+            payment.RenewalMonth is DateOnly month)
         {
-            if (await db.Set<AccountingPayment>().AnyAsync(p => p.OwnerId == Actor && p.RenewalMonth == month &&
-                p.Status != PaymentReview.Rejected && p.Status != PaymentReview.Closed))
-                return Message("This month already has a payment. Check Payment history.", true);
-            db.Add(new AccountingPayment { OwnerId = Actor, RenewalMonth = month, RecipientId = payment.RecipientId,
-                SubmittedUtc = payment.SubmittedUtc, TransactionId = transactionId });
+            if (payment.IsRollingRenewal)
+            {
+                var plan = await db.Set<OwnerSubscription>()
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(s => s.OwnerId == Actor);
+
+                if (plan?.AccessThrough is not DateOnly expiry ||
+                    month != expiry.AddDays(1))
+                {
+                    return Message(
+                        "This receipt belongs to an older renewal cycle. Contact the administrator before paying again.",
+                        true);
+                }
+            }
+
+            if (await db.Set<AccountingPayment>().AnyAsync(p =>
+                p.OwnerId == Actor &&
+                (p.Status == PaymentReview.Pending ||
+                 p.Status == PaymentReview.Checkout ||
+                 p.Status == PaymentReview.OnHold ||
+                 p.Status == PaymentReview.Reconciliation ||
+                 (p.RenewalMonth == month &&
+                  p.Status != PaymentReview.Rejected &&
+                  p.Status != PaymentReview.Closed))))
+            {
+                return Message(
+                    "A payment already exists. Check Payment history.",
+                    true);
+            }
+
+            db.Add(new AccountingPayment
+            {
+                OwnerId = Actor,
+                RenewalMonth = month,
+                IsRollingRenewal = payment.IsRollingRenewal,
+                RecipientId = payment.RecipientId,
+                SubmittedUtc = payment.SubmittedUtc,
+                TransactionId = transactionId
+            });
         }
+
         else
         {
             payment.TransactionId = transactionId;

@@ -228,7 +228,7 @@ body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .listing-preview { display: block; width: 100%; height: 7rem; border-radius: .5rem; object-fit: contain; background: var(--paper); }
 .wishlist-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
 .wishlist-heart { flex: none; fill: transparent; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.wishlist-toggle[aria-pressed="true"] .wishlist-heart { fill: #c92346; stroke: #c92346; }
+.wishlist-toggle[aria-pressed="true"] .wishlist-heart { fill: #ff0101; stroke: #c92346; }
 @media (prefers-reduced-motion: no-preference) {
     .wishlist-heart { transition: fill .15s, stroke .15s, transform .15s; }
     .wishlist-toggle:active .wishlist-heart { transform: scale(.90); }

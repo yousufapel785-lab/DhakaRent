@@ -96,15 +96,25 @@ public class SslCommerzGateway(HttpClient client, IConfiguration config, Applica
         return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync());
     }
 
-    private async Task<JsonDocument> QueryAsync(string endpoint, string key, string value)
+
+
+    private async Task<JsonDocument> QueryAsync(
+        string endpoint, string key, string value)
     {
         var fields = Credentials();
         fields["format"] = "json";
         fields["v"] = "1";
         fields[key] = value;
-        using var response = await client.GetAsync(QueryHelpers.AddQueryString($"https://{Host}/validator/api/{endpoint}", fields!));
+
+        using var response = await client.GetAsync(
+            QueryHelpers.AddQueryString(
+                $"https://{Host}/validator/api/{endpoint}",
+                fields!));
+
         return await ReadAsync(response);
     }
+
+
 
     public Task<GatewayResult> VerifyAsync(AccountingPayment p, string? validationId)
         => VerifyAsync(p.TransactionId, p.Amount, validationId);
