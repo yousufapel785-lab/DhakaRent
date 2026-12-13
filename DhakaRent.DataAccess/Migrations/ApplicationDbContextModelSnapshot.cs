@@ -431,6 +431,53 @@ namespace DhakaRent.DataAccess.Migrations
                     b.ToTable("Conversations");
                 });
 
+            modelBuilder.Entity("DhakaRent.Entities.Models.DepositPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("LeaseAgreementId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateOnly>("ReceivedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("RecordedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("TenantAcknowledgedUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeaseAgreementId", "Reference")
+                        .IsUnique();
+
+                    b.ToTable("DepositPayments");
+                });
+
             modelBuilder.Entity("DhakaRent.Entities.Models.Floor", b =>
                 {
                     b.Property<int>("Id")
@@ -538,6 +585,29 @@ namespace DhakaRent.DataAccess.Migrations
                     b.Property<DateOnly?>("NextRentInvoiceMonth")
                         .IsConcurrencyToken()
                         .HasColumnType("date");
+
+                    b.Property<DateTime?>("OfflineDepositAcknowledgedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OfflineDepositMethod")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal?>("OfflineDepositReceived")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly?>("OfflineDepositReceivedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("OfflineDepositRecordedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OfflineDepositReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool?>("ProrateFirstMonth")
+                        .HasColumnType("bit");
 
                     b.Property<DateOnly?>("RequestedMoveOut")
                         .HasColumnType("date");
@@ -663,6 +733,13 @@ namespace DhakaRent.DataAccess.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("OfflineMethod")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateOnly?>("OfflineReceivedOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -670,6 +747,10 @@ namespace DhakaRent.DataAccess.Migrations
 
                     b.Property<int>("RentInvoiceId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("TenantAcknowledgedUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
@@ -1810,6 +1891,17 @@ namespace DhakaRent.DataAccess.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DhakaRent.Entities.Models.DepositPayment", b =>
+                {
+                    b.HasOne("DhakaRent.Entities.Models.LeaseAgreement", "Lease")
+                        .WithMany("DepositPayments")
+                        .HasForeignKey("LeaseAgreementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lease");
+                });
+
             modelBuilder.Entity("DhakaRent.Entities.Models.Floor", b =>
                 {
                     b.HasOne("DhakaRent.Entities.Models.Building", "Building")
@@ -2215,6 +2307,8 @@ namespace DhakaRent.DataAccess.Migrations
 
             modelBuilder.Entity("DhakaRent.Entities.Models.LeaseAgreement", b =>
                 {
+                    b.Navigation("DepositPayments");
+
                     b.Navigation("Invoices");
 
                     b.Navigation("Tickets");

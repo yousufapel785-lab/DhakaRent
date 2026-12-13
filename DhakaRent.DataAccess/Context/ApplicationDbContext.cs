@@ -1,4 +1,4 @@
-﻿
+
 using DhakaRent.DataAccess.Identity;
 using DhakaRent.Entities.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -80,6 +80,7 @@ namespace DhakaRent.DataAccess.Context
         public DbSet<LeaseAgreement> Leases => Set<LeaseAgreement>();
         public DbSet<RentInvoice> Invoices => Set<RentInvoice>();
         public DbSet<ManualPayment> Payments => Set<ManualPayment>();
+        public DbSet<DepositPayment> DepositPayments => Set<DepositPayment>();
 
         protected override void OnModelCreating(
             ModelBuilder builder)
@@ -145,6 +146,11 @@ namespace DhakaRent.DataAccess.Context
             builder.Entity<RentInvoice>().HasIndex(i => new { i.LeaseAgreementId, i.Month }).IsUnique();
             builder.Entity<RentInvoice>().HasOne(i => i.Lease).WithMany(l => l.Invoices).HasForeignKey(i => i.LeaseAgreementId).OnDelete(DeleteBehavior.Restrict);
             builder.Entity<ManualPayment>().HasIndex(p => new { p.RentInvoiceId, p.Reference }).IsUnique();
+            builder.Entity<DepositPayment>().HasOne(p => p.Lease).WithMany(l => l.DepositPayments)
+                .HasForeignKey(p => p.LeaseAgreementId).OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<DepositPayment>().HasQueryFilter("Handover", p => !p.Lease.AwaitingHandover)
+                .HasQueryFilter("LiveLedger", p => !p.Lease.IsSandbox);
+            builder.Entity<DepositPayment>().HasIndex(p => new { p.LeaseAgreementId, p.Reference }).IsUnique();
             builder.Entity<MaintenanceTicket>().Property(t => t.CompletedAtUtc).IsConcurrencyToken();
             builder.Entity<RentalUnit>().Property(u => u.OccupancyStatus).IsConcurrencyToken();
             builder.Entity<Property>().Property(p => p.Latitude).HasPrecision(9, 6);

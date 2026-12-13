@@ -1,0 +1,32 @@
+@model DhakaRent.Web.UI.ViewModels.OfflinePaymentRecord
+@{ Layout = null; }
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Payment record - DhakaRentAI</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; color: #18252b; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+table { border-collapse: collapse; width: 100%; } th, td { border-bottom: 1px solid #ccc; padding: .6rem; text-align: left; overflow-wrap: anywhere; }
+th { width: 40%; } .note { border: 1px solid #aaa; padding: .8rem; }
+@@media print { .actions { display: none; } body { margin: 0; max-width: none; } tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="actions"><a asp-action="Index" asp-fragment="@($"lease-{Model.LeaseId}")">Back to leases</a> · <button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+<h1>DhakaRentAI</h1><h2>Payment record</h2><p>@Model.Title</p>
+<table>
+<tr><th>Lease</th><td>#@Model.LeaseId</td></tr>
+<tr><th>Owner</th><td>@Model.Owner</td></tr>
+<tr><th>Tenant</th><td>@Model.Tenant</td></tr>
+<tr><th>Building / unit</th><td>@Model.Building / @Model.Unit</td></tr>
+<tr><th>Amount</th><td>BDT @Model.Amount.ToString("N2")</td></tr>
+<tr><th>Method</th><td>@Model.Method</td></tr>
+<tr><th>Reference</th><td>@Model.Reference</td></tr>
+<tr><th>Received date</th><td>@(Model.ReceivedOn?.ToString("dd MMM yyyy") ?? "Not recorded")</td></tr>
+<tr><th>Recorded (Dhaka)</th><td>@(Model.RecordedUtc?.AddHours(6).ToString("dd MMM yyyy HH:mm") ?? "Not recorded")</td></tr>
+<tr><th>Tenant acknowledgement</th><td>@(Model.AcknowledgedUtc?.AddHours(6).ToString("dd MMM yyyy HH:mm") ?? "Not recorded")</td></tr>
+</table>
+<p class="note">System-generated payment record. Offline entries are owner-reported, not independently gateway-verified. Tenant acknowledgement records agreement with the entry, not independent proof of a transfer. For online payments use the original booking receipt.</p>
+</body></html>

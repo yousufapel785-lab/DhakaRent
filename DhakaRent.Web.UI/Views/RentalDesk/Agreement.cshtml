@@ -1,0 +1,88 @@
+@model DhakaRent.Web.UI.ViewModels.LeaseAgreementRecord
+@{
+    Layout = null;
+    var lease = Model.Lease;
+    var building = lease.Unit.Floor.Building;
+    var booking = Model.Booking;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lease record #@lease.Id - DhakaRentAI</title>
+    <style>
+        body { font: 15px/1.5 system-ui, sans-serif; color: #18252b; margin: 2rem auto; max-width: 760px; padding: 0 1rem; }
+        h1 { margin-bottom: 0; } h2 { font-size: 1.1rem; margin-top: 1.5rem; }
+        table { width: 100%; border-collapse: collapse; } th, td { padding: .6rem; border-bottom: 1px solid #ccc; text-align: left; overflow-wrap: anywhere; }
+        th { width: 42%; } .note { border: 1px solid #777; padding: .75rem; } .terms { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .signature { display: flex; gap: 2rem; margin-top: 3rem; } .signature div { flex: 1; border-top: 1px solid; padding-top: .4rem; }
+        .actions { display: flex; gap: 1rem; align-items: center; }
+        @@media print { .actions { display: none; } body { margin: 0; max-width: none; } tr, .signature { break-inside: avoid; } }
+    </style>
+</head>
+<body>
+    <div class="actions"><a asp-action="Index" asp-fragment="@($"lease-{lease.Id}")">Back to leases</a><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+    <h1>DhakaRentAI</h1>
+    <h2>Lease record #@lease.Id</h2>
+    @if (lease.IsSandbox) { <p class="note"><strong>SANDBOX TEST RECORD — no real payment or financial proof.</strong></p> }
+    <p>Current recorded terms · Generated @DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") UTC</p>
+    <table>
+        <tr><th scope="row">Owner</th><td>@Model.OwnerName</td></tr>
+        <tr><th scope="row">Tenant</th><td>@Model.TenantName</td></tr>
+        <tr><th scope="row">Building and address</th><td>@building.Name · @building.Address</td></tr>
+        <tr><th scope="row">Floor / unit</th><td>@lease.Unit.Floor.FloorNumber / @lease.Unit.UnitNumber</td></tr>
+        <tr><th scope="row">Start date</th><td>@lease.StartDate.ToString("dd MMM yyyy")</td></tr>
+        <tr><th scope="row">Agreed end date</th><td>@(lease.AgreedUntil?.ToString("dd MMM yyyy") ?? "Not recorded")</td></tr>
+        <tr><th scope="row">Actual end date</th><td>@(lease.EndDate?.ToString("dd MMM yyyy") ?? "Active")</td></tr>
+        <tr><th scope="row">Monthly rent</th><td>BDT @lease.MonthlyRent.ToString("N2")</td></tr>
+        <tr><th scope="row">First month billing policy</th><td>@(DhakaRent.Entities.Models.LeaseBilling.FirstMonthPolicyLabel(lease))</td></tr>
+        <tr><th scope="row">Monthly due day</th><td>@lease.DueDay</td></tr>
+        <tr><th scope="row">@(lease.LastMonthPrepaid ? "Agreed final-month advance" : "Agreed deposit")</th><td>BDT @lease.Deposit.ToString("N2")</td></tr>
+    </table>
+    <h2>Deposit obligations / additional terms</h2>
+    <p class="terms">@(lease.DepositObligations ?? "No additional deposit obligations recorded.")</p>
+    <h2>Initial payment evidence</h2>
+    @if (booking != null)
+    {
+        <p>@(lease.IsSandbox ? "Verified sandbox booking" : "Verified booking") #@booking.Id · Reference @booking.Reference · Payment recorded @(booking.PaidUtc?.ToString("u")).</p>
+        @if (booking.CombinedMoveIn)
+        {
+            <table>
+                <tr><th scope="row">Advance</th><td>BDT @booking.MonthlyRent.ToString("N2")</td></tr>
+                <tr><th scope="row">First rent (prorated if applicable)</th><td>BDT @booking.FirstRent.ToString("N2")</td></tr>
+                <tr><th scope="row">Water</th><td>BDT @booking.Water.ToString("N2")</td></tr>
+                <tr><th scope="row">Gas</th><td>BDT @booking.Gas.ToString("N2")</td></tr>
+                <tr><th scope="row">Electricity</th><td>BDT @booking.Electricity.ToString("N2")</td></tr>
+                <tr><th scope="row">Service charge</th><td>BDT @booking.Service.ToString("N2")</td></tr>
+                <tr><th scope="row">Combined booking total</th><td>BDT @booking.MoveInTotal.ToString("N2")</td></tr>
+            </table>
+        }
+        <p>Both parties confirmed key handover. Current booking status: @(booking.StatusLabel). See the booking receipt for transaction details.</p>
+    }
+    else if (lease.OfflineDepositReceived.HasValue)
+    {
+        <p>Owner-reported initial deposit received: BDT @lease.OfflineDepositReceived.Value.ToString("N2").</p>
+        @if (lease.OfflineDepositReceived > 0)
+        {
+            <p>Method: @lease.OfflineDepositMethod · Reference: @lease.OfflineDepositReference · Received: @(lease.OfflineDepositReceivedOn?.ToString("dd MMM yyyy"))</p>
+        }
+        <p>Recorded (UTC): @(lease.OfflineDepositRecordedUtc?.ToString("u")). Owner-reported, not gateway verification.
+            Tenant acknowledgement: @(lease.OfflineDepositAcknowledgedUtc?.AddHours(6).ToString("dd MMM yyyy HH:mm") ?? "Not recorded") (Dhaka time if recorded).</p>
+        <h2>Additional deposit payments</h2>
+        @foreach (var p in lease.DepositPayments.OrderBy(p => p.ReceivedOn).ThenBy(p => p.Id))
+        {
+            <p>BDT @p.Amount.ToString("N2") · @p.Method · @p.Reference · @p.ReceivedOn.ToString("dd MMM yyyy") · @(p.TenantAcknowledgedUtc.HasValue ? "Tenant acknowledged" : "Not acknowledged")</p>
+        }
+        <p>Total recorded deposit: BDT @((lease.OfflineDepositReceived.Value + lease.DepositPayments.Sum(p => p.Amount)).ToString("N2")).
+            Remaining agreed deposit: BDT @((lease.Deposit - lease.OfflineDepositReceived.Value - lease.DepositPayments.Sum(p => p.Amount)).ToString("N2")).</p>
+        <p>These are collections before settlement, not the refundable balance after move-out.</p>
+    }
+    else
+    {
+        <p>No initial offline deposit receipt is recorded. The agreed deposit alone does not establish payment.</p>
+    }
+    <p class="note">This is a current system-generated lease record, not an immutable signed agreement, final settlement or proof of a cash transfer. Review the terms and sign separately if both parties agree.</p>
+    <div class="signature"><div>Owner signature / date</div><div>Tenant signature / date</div></div>
+</body>
+</html>
