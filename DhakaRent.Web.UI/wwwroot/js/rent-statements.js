@@ -34,7 +34,7 @@
                 fillColor: idx === 0 ? '#eaf3ef' : undefined,
                 alignment: col === row.cells.length - 1 ? 'right' : 'left'
             })));
-        return { table: { headerRows: 1, widths: body[0].length === 2 ? ['*', 90] : [90, '*', 90], body },
+        return { table: { headerRows: 1, widths: body[0].length === 2 ? ['*', 90] : body[0].length === 5 ? [90, 75, '*', 100, 75] : [90, '*', 90], body },
             layout: 'lightHorizontalLines', margin: [0, 3, 0, 7] };
     }
     function documentFor(singleMonth) {

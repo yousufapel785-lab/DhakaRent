@@ -49,6 +49,8 @@ public class RentStatementsController(ApplicationDbContext db) : Controller
         var range = filter.GetPeriod();
         if (filter.Period != "All" && range == null) ModelState.AddModelError("", "Choose a valid period. The ending month must be on or after the starting month.");
         if (filter.Tenant?.Length > 256) ModelState.AddModelError("", "Enter a tenant name or email of up to 256 characters.");
+        if (filter.Status is not ("All" or "Paid" or "Partial" or "Unpaid" or "Credit"))
+            ModelState.AddModelError("", "Choose a valid payment status.");
         var owner = await db.Users.Where(u => u.Id == ownerId).Select(u => u.FullName).SingleAsync(cancel);
         if (!ModelState.IsValid)
             return View(new RentStatementPage(filter, buildings, units, [], "", owner));
@@ -59,12 +61,17 @@ public class RentStatementsController(ApplicationDbContext db) : Controller
         string periodLabel;
         if (filter.Period == "All")
             periodLabel = "All-time rent history";
-        else if (range is { First: var firstDay } && filter.Period == "Day")
+        else if (range is { } receiptDates && filter.Period is ("Day" or "ReceivedMonth"))
         {
+            var firstDay = receiptDates.First;
+            var lastDay = receiptDates.Last;
             var fromUtc = DateTime.SpecifyKind(firstDay.ToDateTime(TimeOnly.MinValue).AddHours(-6), DateTimeKind.Utc);
-            var untilUtc = fromUtc.AddDays(1);
-            invoices = invoices.Where(i => i.Payments.Any(p => p.ConfirmedAtUtc >= fromUtc && p.ConfirmedAtUtc < untilUtc));
-            periodLabel = $"Payments received on {firstDay:dd MMM yyyy} (Dhaka)";
+            var untilUtc = DateTime.SpecifyKind(lastDay.AddDays(1).ToDateTime(TimeOnly.MinValue).AddHours(-6), DateTimeKind.Utc);
+            invoices = invoices.Where(i => i.Payments.Any(p =>
+                (p.OfflineReceivedOn >= firstDay && p.OfflineReceivedOn <= lastDay) ||
+                (p.OfflineReceivedOn == null && p.ConfirmedAtUtc >= fromUtc && p.ConfirmedAtUtc < untilUtc)));
+            periodLabel = filter.Period == "Day" ? $"Payments dated {firstDay:dd MMM yyyy} (Dhaka)" :
+                $"Payments dated {firstDay:MMMM yyyy} (Dhaka)";
         }
         else
         {
@@ -87,13 +94,49 @@ public class RentStatementsController(ApplicationDbContext db) : Controller
         }
         var rows = await (from i in invoices join t in tenants on i.Lease.TenantId equals t.Id
             orderby i.Month, i.Lease.Unit.Floor.Building.Name, i.Lease.Unit.Floor.FloorNumber, i.Lease.Unit.UnitNumber, i.Id
-            select new StatementInvoice(i.Id, i.Month, i.DueDate, i.Lease.Unit.Floor.Building.Name,
+            select new StatementInvoice(i.Id, i.LeaseAgreementId, i.Month, i.DueDate, i.Lease.Unit.Floor.Building.Name,
                 i.Lease.Unit.Floor.FloorNumber, i.Lease.Unit.UnitNumber, t.FullName, t.Email,
                 i.Charges.OrderBy(c => c.Id).Select(c => new StatementCharge(c.Description, c.Amount)).ToList(),
                 i.Payments.OrderBy(p => p.ConfirmedAtUtc).ThenBy(p => p.Id)
-                    .Select(p => new StatementReceipt(p.ConfirmedAtUtc, p.Reference, p.Amount)).ToList()))
+                    .Select(p => new StatementReceipt(p.ConfirmedAtUtc, p.Reference, p.Amount,
+                        p.OfflineMethod, p.OfflineReceivedOn, p.ConfirmedBy, p.TenantAcknowledgedUtc)).ToList()))
             .AsSplitQuery().ToListAsync(cancel);
-        var page = new RentStatementPage(filter, buildings, units, rows, periodLabel, owner);
+        // Status is calculated from the same materialized invoice totals used by the report.
+        if (filter.Status != "All") rows = rows.Where(i => i.Status == filter.Status).ToList();
+
+        // Keep the existing Handover and LiveLedger filters. Deposit receipts are
+        // independent of monthly invoice status and use their own receipt date.
+        var matchingLeases = from l in db.Leases.AsNoTracking()
+            join t in tenants on l.TenantId equals t.Id
+            where l.Unit.Floor.Building.OwnerId == ownerId
+            select new { Lease = l, Tenant = t.FullName };
+        if (filter.BuildingId.HasValue)
+            matchingLeases = matchingLeases.Where(x => x.Lease.Unit.Floor.BuildingId == filter.BuildingId);
+        if (filter.UnitId.HasValue)
+            matchingLeases = matchingLeases.Where(x => x.Lease.UnitId == filter.UnitId);
+
+        var initial = matchingLeases.Where(x => x.Lease.OfflineDepositReceived > 0m);
+        var additional = from x in matchingLeases
+            join p in db.Set<DepositPayment>().AsNoTracking() on x.Lease.Id equals p.LeaseAgreementId
+            select new { x.Lease, x.Tenant, Payment = p };
+        if (range is { } dates)
+        {
+            initial = initial.Where(x => x.Lease.OfflineDepositReceivedOn >= dates.First &&
+                x.Lease.OfflineDepositReceivedOn <= dates.Last);
+            additional = additional.Where(x => x.Payment.ReceivedOn >= dates.First && x.Payment.ReceivedOn <= dates.Last);
+        }
+        var deposits = await initial.Select(x => new StatementDeposit(x.Lease.Id,
+            x.Lease.Unit.Floor.Building.Name, x.Lease.Unit.Floor.FloorNumber, x.Lease.Unit.UnitNumber,
+            x.Tenant, "Initial", x.Lease.OfflineDepositReceived!.Value, x.Lease.OfflineDepositMethod,
+            x.Lease.OfflineDepositReference, x.Lease.OfflineDepositReceivedOn,
+            x.Lease.OfflineDepositAcknowledgedUtc)).ToListAsync(cancel);
+        deposits.AddRange(await additional.Select(x => new StatementDeposit(x.Lease.Id,
+            x.Lease.Unit.Floor.Building.Name, x.Lease.Unit.Floor.FloorNumber, x.Lease.Unit.UnitNumber,
+            x.Tenant, "Additional", x.Payment.Amount, x.Payment.Method, x.Payment.Reference,
+            x.Payment.ReceivedOn, x.Payment.TenantAcknowledgedUtc)).ToListAsync(cancel));
+        deposits = deposits.OrderBy(d => d.ReceivedOn).ThenBy(d => d.LeaseId).ThenBy(d => d.Reference).ToList();
+        var page = new RentStatementPage(filter, buildings, units, rows, periodLabel, owner)
+            { Deposits = deposits };
         if (filter.Period == "All" && filter.UnitId is int unitId)
         {
             var leases = await (from l in db.Leases.AsNoTracking() join t in tenants on l.TenantId equals t.Id

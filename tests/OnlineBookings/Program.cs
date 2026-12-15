@@ -601,6 +601,53 @@ Expect(await Phase2Desk("two","Tenant").PaymentRecord(receiptId,"invoice") is No
         previousPaid.Payments.Count == 2, "Existing paid invoice was rewritten.");
 }
 Console.WriteLine("Booking, lease recording, offline accounting and Phase 3.1 billing tests passed.");
+// Phase 4: report calculations and owner-scoped source data.
+{
+    var date = new DateOnly(2026, 12, 14);
+    var stamp = new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc);
+    var cash = new StatementReceipt(stamp, "cash", 80m, "Cash", date, "owner", stamp);
+    var online = new StatementReceipt(stamp, "online", 20m, null, null, "SSLCOMMERZ", null);
+    var legacy = new StatementReceipt(stamp, "old", 10m, null, null, "owner", null);
+    StatementInvoice Invoice(int id, decimal amount, params StatementReceipt[] receipts) =>
+        new(id, 1, new DateOnly(2026, 12, 1), date, "Fixture", 1, "101", "Tenant", null,
+            [new StatementCharge("Rent", amount)], receipts.ToList());
+    var partial = Invoice(1, 100m, cash);
+    var credit = Invoice(2, 10m, online);
+    var paid = Invoice(3, 10m, legacy);
+    var unpaid = Invoice(4, 30m);
+    var report = new RentStatementPage(new RentStatementFilter { Period = "Day", PaymentDate = date },
+        [], [], [partial, credit, paid, unpaid], "Fixture", "Owner");
+    Expect(partial.Status == "Partial" && credit.Status == "Credit" &&
+        paid.Status == "Paid" && unpaid.Status == "Unpaid", "Statement status incorrect.");
+    Expect(report.TotalBilled == 150m && report.TotalPaid == 110m &&
+        report.Outstanding == 50m && report.Credit == 10m, "Statement credits hid outstanding balances.");
+    Expect(cash.DhakaDate == date && cash.Evidence == "Tenant acknowledged" &&
+        online.DhakaDate == date.AddDays(1) && online.Method == "SSLCOMMERZ" &&
+        legacy.Method == "Unspecified (legacy)", "Receipt date or method classification incorrect.");
+    Expect(report.ScopedReceipts.Sum(p => p.Amount) == 80m &&
+        report.Methods.Single().Method == "Cash", "Daily receipt totals include another date.");
+    report.Filter.Period = "ReceivedMonth";
+    report.Filter.Month = "2026-12";
+    Expect(report.ScopedReceipts.Sum(p => p.Amount) == 110m &&
+        report.Months.Single().Outstanding == 50m, "Receipt month or month totals incorrect.");
+
+    var statement = As(new RentStatementsController(db), "owner", "PropertyOwner");
+    statement.Request.QueryString = new QueryString("?Period=All&Status=Paid");
+    var result = await statement.Index(new RentStatementFilter { Period = "All", Status = "Paid",
+        Tenant = "phase2-tenant" }, default);
+    Expect(result is ViewResult { Model: RentStatementPage }, "Owner report not available.");
+    var page = (RentStatementPage)((ViewResult)result).Model!;
+    Expect(page.Invoices.Any(i => i.Id == offlineBillId && i.Paid == 10000m && i.Status == "Paid") &&
+        page.Invoices.All(i => i.Status == "Paid") && page.Deposits.Sum(d => d.Amount) == 10000m,
+        "Owner report lost recorded payments or mixed deposits into invoices.");
+    var outsider = As(new RentStatementsController(db), secondOwner.Id, "PropertyOwner");
+    outsider.Request.QueryString = new QueryString("?Period=All");
+    var otherResult = await outsider.Index(new RentStatementFilter { Period = "All", Tenant = "phase2-tenant" }, default);
+    Expect(otherResult is ViewResult { Model: RentStatementPage otherPage } &&
+        otherPage.Invoices.Count == 0 && otherPage.Deposits.Count == 0, "Report leaked another owner's ledger.");
+}
+Console.WriteLine("Phase 4 rent statement tests passed.");
+
 
 sealed class FakeGateway : HttpMessageHandler
 {
